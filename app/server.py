@@ -23,7 +23,7 @@ from app.display import (
     list_monitors,
 )
 from app.input_controller import InputController
-from app.network import build_connection_urls, generate_qr_png_bytes
+from app.network import allow_firewall_port, build_connection_urls, generate_qr_png_bytes
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -82,6 +82,9 @@ class TabletDisplayApp:
         app.router.add_post("/api/config", self.handle_api_config)
         app.router.add_post("/api/input", self.handle_api_input)
         app.router.add_post("/api/adb/connect", self.handle_api_adb_connect)
+        app.router.add_post("/api/adb/wireless", self.handle_api_adb_wireless)
+        app.router.add_post("/api/network/firewall", self.handle_api_firewall)
+        app.router.add_post("/api/bluetooth/settings", self.handle_api_bluetooth_settings)
         app.router.add_post("/api/display/settings", self.handle_api_display_settings)
         app.router.add_post("/api/vdd/install", self.handle_api_vdd_install)
         app.router.add_get("/api/qr", self.handle_api_qr)
@@ -187,8 +190,11 @@ class TabletDisplayApp:
         while True:
             try:
                 if self.config.auto_adb:
-                    await asyncio.to_thread(self.adb_bridge.ensure_auto_reverse)
-                await asyncio.sleep(4.0)
+                    await asyncio.to_thread(
+                        self.adb_bridge.ensure_auto_reverse,
+                        self.config.auto_launch_adb,
+                    )
+                await asyncio.sleep(3.5)
             except asyncio.CancelledError:
                 break
             except Exception:
@@ -345,7 +351,7 @@ class TabletDisplayApp:
         adb_status = await asyncio.to_thread(self.adb_bridge.get_status)
         vdd_status = await asyncio.to_thread(detect_virtual_display_driver)
         telemetry = await asyncio.to_thread(get_system_telemetry)
-        urls = build_connection_urls(self.config.port)
+        urls = await asyncio.to_thread(build_connection_urls, self.config.port)
 
         clients = [
             {
@@ -403,6 +409,28 @@ class TabletDisplayApp:
         result = await asyncio.to_thread(self.adb_bridge.setup_reverse, serial, launch)
         return web.json_response(result)
 
+    async def handle_api_adb_wireless(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        serial = payload.get("serial") if isinstance(payload, dict) else None
+        result = await asyncio.to_thread(self.adb_bridge.enable_wireless_adb, serial)
+        return web.json_response(result)
+
+    async def handle_api_firewall(self, request: web.Request) -> web.Response:
+        result = await asyncio.to_thread(allow_firewall_port, self.config.port)
+        return web.json_response(result)
+
+    async def handle_api_bluetooth_settings(self, request: web.Request) -> web.Response:
+        if os.name != "nt":
+            return web.json_response({"ok": False, "message": "Windows only"})
+        try:
+            os.startfile("ms-settings:bluetooth")  # type: ignore[attr-defined]
+            return web.json_response({"ok": True})
+        except Exception as exc:
+            return web.json_response({"ok": False, "message": str(exc)}, status=500)
+
     async def handle_api_display_settings(self, request: web.Request) -> web.Response:
         if os.name != "nt":
             return web.json_response({"ok": False, "message": "Windows only"})
@@ -450,7 +478,7 @@ class TabletDisplayApp:
                 return web.json_response(res, status=500)
 
     async def handle_api_qr(self, request: web.Request) -> web.Response:
-        urls = build_connection_urls(self.config.port)
+        urls = await asyncio.to_thread(build_connection_urls, self.config.port)
         target_url = request.query.get("url") or urls.get("primary_wifi_url") or urls["usb_url"]
         png_bytes = await asyncio.to_thread(generate_qr_png_bytes, target_url)
         return web.Response(body=png_bytes, content_type="image/png")

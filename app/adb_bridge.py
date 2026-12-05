@@ -92,6 +92,7 @@ class AdbBridge:
     def __init__(self, port: int) -> None:
         self.port = port
         self._reversed_serials: set[str] = set()
+        self._auto_launched_serials: set[str] = set()
 
     def _run_adb(self, args: list[str], timeout: float = 5.0) -> tuple[bool, str]:
         adb_path = find_adb_executable()
@@ -220,14 +221,53 @@ class AdbBridge:
             "results": results,
         }
 
-    def ensure_auto_reverse(self) -> list[dict[str, Any]]:
-        """Automatically bridge any newly authorized USB device that isn't bridged yet."""
+    def ensure_auto_reverse(self, auto_launch: bool = False) -> list[dict[str, Any]]:
+        """Automatically bridge newly authorized USB devices and optionally launch the viewer."""
         status = self.get_status()
         if not status["adb_available"]:
             return []
+        active_serials = {d["serial"] for d in status["devices"] if d["state"] == "device"}
+        # Clear launch cache if a device was unplugged so re-plugging auto-launches cleanly.
+        self._auto_launched_serials.intersection_update(active_serials)
+
         bridged: list[dict[str, Any]] = []
         for dev in status["devices"]:
-            if dev["state"] == "device" and not dev["reverse_active"]:
-                res = self.setup_reverse(serial=dev["serial"], launch_browser=False)
-                bridged.append(res)
+            if dev["state"] == "device":
+                serial = dev["serial"]
+                should_launch = auto_launch and (serial not in self._auto_launched_serials)
+                if not dev["reverse_active"] or should_launch:
+                    res = self.setup_reverse(serial=serial, launch_browser=should_launch)
+                    if should_launch and res.get("ok"):
+                        self._auto_launched_serials.add(serial)
+                    bridged.append(res)
         return bridged
+
+    def enable_wireless_adb(self, serial: str | None = None) -> dict[str, Any]:
+        """Switch a USB-connected Android device to wireless ADB (tcpip 5555) on its Wi-Fi IP."""
+        status = self.get_status()
+        ready = [d for d in status["devices"] if d["state"] == "device" and ":" not in d["serial"]]
+        if serial:
+            ready = [d for d in ready if d["serial"] == serial]
+        if not ready:
+            return {"ok": False, "message": "Plug in an authorized Android device via USB first."}
+
+        dev_serial = ready[0]["serial"]
+        # Read wlan0 IP from Android
+        ok_ip, ip_out = self._run_adb(["-s", dev_serial, "shell", "ip", "route"], timeout=4.0)
+        match = re.search(r"src\s+(\d+\.\d+\.\d+\.\d+)", ip_out) if ok_ip else None
+        if not match:
+            return {"ok": False, "message": "Could not detect tablet Wi-Fi IP. Make sure Wi-Fi is on."}
+
+        dev_ip = match.group(1)
+        ok_tcp, tcp_out = self._run_adb(["-s", dev_serial, "tcpip", "5555"], timeout=5.0)
+        if not ok_tcp:
+            return {"ok": False, "message": f"Failed to enable tcpip mode: {tcp_out}"}
+
+        ok_conn, conn_out = self._run_adb(["connect", f"{dev_ip}:5555"], timeout=5.0)
+        return {
+            "ok": ok_conn,
+            "device_ip": dev_ip,
+            "message": f"Wireless ADB connected to {dev_ip}:5555! You can unplug the USB cable."
+            if ok_conn
+            else f"Enabled tcpip 5555, connect output: {conn_out}",
+        }

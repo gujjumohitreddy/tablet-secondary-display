@@ -31,6 +31,7 @@ class AppConfig:
     touch_enabled: bool = True
     show_cursor: bool = True
     auto_adb: bool = True
+    auto_launch_adb: bool = True
     allow_client_control: bool = True
 
     def to_dict(self) -> dict[str, Any]:
@@ -56,6 +57,8 @@ class AppConfig:
             self.show_cursor = bool(payload["show_cursor"])
         if "auto_adb" in payload:
             self.auto_adb = bool(payload["auto_adb"])
+        if "auto_launch_adb" in payload:
+            self.auto_launch_adb = bool(payload["auto_launch_adb"])
         if "allow_client_control" in payload:
             self.allow_client_control = bool(payload["allow_client_control"])
         return self.to_dict()

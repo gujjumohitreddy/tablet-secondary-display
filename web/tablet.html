@@ -428,7 +428,10 @@
 
   <div id="waitingBanner">
     <h2 id="waitTitle">Connecting to Host Display...</h2>
-    <p id="waitSub">Works on phones, tablets, and laptops over USB (ADB) or Wi-Fi.</p>
+    <p id="waitSub">Works on phones, tablets, and laptops over Wi-Fi, USB (ADB), or Bluetooth.</p>
+    <div style="margin-top:12px;">
+      <button class="tb-btn" id="legacyFallbackBtn" type="button">Switch to Legacy MJPEG</button>
+    </div>
   </div>
 
   <!-- Top Floating Control Pill -->
@@ -606,6 +609,7 @@
       var fsBtn = document.getElementById("fsBtn");
       var fitBtn = document.getElementById("fitBtn");
       var streamBtn = document.getElementById("streamBtn");
+      var legacyFallbackBtn = document.getElementById("legacyFallbackBtn");
       var wMonitorSelect = document.getElementById("wMonitorSelect");
 
       // Detect device form factor automatically
@@ -886,8 +890,19 @@
         sendJson(payload);
       }
 
-      // Panel toggles
+      // Panel toggles (auto-collapse sibling panels on compact screens)
+      function isCompactScreen() {
+        return window.innerWidth < 720;
+      }
+
       hubBtn.addEventListener("click", function () {
+        var opening = !widgetHub.classList.contains("open");
+        if (opening && isCompactScreen()) {
+          mouseWidget.classList.remove("open");
+          mousePadBtn.className = "tb-btn";
+          keyboardWidget.classList.remove("open");
+          keysBtn.className = "tb-btn";
+        }
         widgetHub.classList.toggle("open");
         hubBtn.className = "tb-btn" + (widgetHub.classList.contains("open") ? " active" : "");
       });
@@ -897,6 +912,13 @@
       });
 
       mousePadBtn.addEventListener("click", function () {
+        var opening = !mouseWidget.classList.contains("open");
+        if (opening && isCompactScreen()) {
+          widgetHub.classList.remove("open");
+          hubBtn.className = "tb-btn";
+          keyboardWidget.classList.remove("open");
+          keysBtn.className = "tb-btn";
+        }
         mouseWidget.classList.toggle("open");
         mousePadBtn.className = "tb-btn" + (mouseWidget.classList.contains("open") ? " active" : "");
       });
@@ -906,6 +928,13 @@
       });
 
       keysBtn.addEventListener("click", function () {
+        var opening = !keyboardWidget.classList.contains("open");
+        if (opening && isCompactScreen()) {
+          widgetHub.classList.remove("open");
+          hubBtn.className = "tb-btn";
+          mouseWidget.classList.remove("open");
+          mousePadBtn.className = "tb-btn";
+        }
         keyboardWidget.classList.toggle("open");
         keysBtn.className = "tb-btn" + (keyboardWidget.classList.contains("open") ? " active" : "");
       });
@@ -949,8 +978,8 @@
         mjpegImg.style.objectFit = fitMode === "stretch" ? "fill" : fitMode;
       });
 
-      streamBtn.addEventListener("click", function () {
-        if (streamMode === "ws") {
+      function switchStreamMode(targetMode) {
+        if (targetMode === "mjpeg") {
           streamMode = "mjpeg";
           streamBtn.textContent = "Stream: MJPEG";
           canvas.style.display = "none";
@@ -964,6 +993,14 @@
           mjpegImg.style.display = "none";
           canvas.style.display = "block";
         }
+      }
+
+      streamBtn.addEventListener("click", function () {
+        switchStreamMode(streamMode === "ws" ? "mjpeg" : "ws");
+      });
+
+      legacyFallbackBtn.addEventListener("click", function () {
+        switchStreamMode("mjpeg");
       });
 
       wMonitorSelect.addEventListener("change", function () {

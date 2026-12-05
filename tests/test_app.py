@@ -134,6 +134,10 @@ def test_keyboard_and_telemetry_helpers() -> None:
     assert resolve_virtual_key("VolumeMute") == 0xAD
     assert "copy" in HOTKEY_COMBOS and "play_pause" in HOTKEY_COMBOS
 
+    urls = build_connection_urls(8765)
+    assert urls["mdns_url"] is None or urls["mdns_url"].endswith(".local:8765/tablet")
+    assert "wifi" in urls and "bluetooth" in urls and "firewall" in urls
+
     ctrl = InputController()
     captured_inputs: list[int] = []
     ctrl._send_inputs = lambda inputs: captured_inputs.append(len(inputs))  # type: ignore[method-assign]
@@ -157,7 +161,7 @@ def test_server_http_and_websocket_stream() -> None:
         async with TestClient(TestServer(web_app)) as client:
             resp = await client.get("/")
             assert resp.status == 200
-            assert "OmniDisplay Control Center" in await resp.text()
+            assert "OmniDisplay" in await resp.text()
 
             resp_tab = await client.get("/tablet")
             assert resp_tab.status == 200
@@ -184,6 +188,8 @@ def test_server_http_and_websocket_stream() -> None:
             assert resp_status.status == 200
             status_json = await resp_status.json()
             assert len(status_json["monitors"]) >= 1
+            assert "bluetooth" in status_json["network"]
+            assert "firewall" in status_json["network"]
 
             resp_cfg = await client.post("/api/config", json={"target_fps": 25, "region_mode": "left_half"})
             assert resp_cfg.status == 200
