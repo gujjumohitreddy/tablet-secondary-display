@@ -1,0 +1,9 @@
+{
+  "name": "Tablet Secondary Display",
+  "short_name": "TabDisplay",
+  "start_url": "/tablet",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#05070b",
+  "theme_color": "#05070b"
+}

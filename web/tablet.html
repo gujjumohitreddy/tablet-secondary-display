@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#05070b" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Tablet Secondary Display</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #05070b;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    #stage {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+      overflow: hidden;
+    }
+    #screenCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #mjpegImg {
+      display: none;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      touch-action: none;
+    }
+    #waitingBanner {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      padding: 18px 24px;
+      text-align: center;
+      max-width: 340px;
+      z-index: 20;
+    }
+    #waitingBanner h2 {
+      margin: 0 0 6px 0;
+      font-size: 16px;
+      color: #f8fafc;
+    }
+    #waitingBanner p {
+      margin: 0;
+      font-size: 13px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+    #toolbar {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      padding: 5px 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.25s ease;
+    }
+    #toolbar.dimmed {
+      opacity: 0.35;
+    }
+    .tb-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      margin: 2px;
+      cursor: pointer;
+    }
+    .tb-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      padding: 0 8px;
+      color: #cbd5e1;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+      margin-right: 6px;
+      display: inline-block;
+    }
+    .dot.ok { background: #22c55e; }
+    .dot.err { background: #ef4444; }
+    #toolbarControls {
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #toolbar.expanded #toolbarControls {
+      display: inline-flex;
+    }
+    #keyBar {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      max-width: 680px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 14px;
+      padding: 10px;
+      z-index: 60;
+      display: none;
+    }
+    #keyBar.open {
+      display: block;
+    }
+    .key-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .key-row:last-child {
+      margin-bottom: 0;
+    }
+    #textInput {
+      flex: 1;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      margin-right: 8px;
+      outline: none;
+    }
+    .ripple {
+      position: fixed;
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
+      border-radius: 50%;
+      border: 2px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.25);
+      pointer-events: none;
+      z-index: 40;
+      animation: rippleOut 0.35s ease-out forwards;
+    }
+    @keyframes rippleOut {
+      0% { transform: scale(0.4); opacity: 1; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="screenCanvas"></canvas>
+    <img id="mjpegImg" alt="Laptop Display Stream" />
+  </div>
+
+  <div id="waitingBanner">
+    <h2 id="waitTitle">Connecting to Laptop...</h2>
+    <p id="waitSub">Make sure the Tablet Display host app is running on your laptop.</p>
+  </div>
+
+  <div id="toolbar" class="dimmed">
+    <span class="status-pill" id="toggleMenuBtn" style="cursor:pointer;">
+      <span class="dot" id="connDot"></span>
+      <span id="statusText">Connecting</span>
+    </span>
+    <div id="toolbarControls">
+      <button class="tb-btn" id="fsBtn" type="button">Fullscreen</button>
+      <button class="tb-btn active" id="modeBtn" type="button">Mode: Touch</button>
+      <button class="tb-btn" id="fitBtn" type="button">Fit: Contain</button>
+      <button class="tb-btn" id="streamBtn" type="button">Stream: WS</button>
+      <button class="tb-btn" id="keysBtn" type="button">Keys</button>
+    </div>
+  </div>
+
+  <div id="keyBar">
+    <div class="key-row">
+      <input id="textInput" type="text" placeholder="Type text to send to laptop..." autocomplete="off" />
+      <button class="tb-btn active" id="sendTextBtn" type="button">Send</button>
+      <button class="tb-btn" id="closeKeysBtn" type="button">Close</button>
+    </div>
+    <div class="key-row" style="flex-wrap:wrap;">
+      <button class="tb-btn" data-key="Escape" type="button">Esc</button>
+      <button class="tb-btn" data-key="Backspace" type="button">Backspace</button>
+      <button class="tb-btn" data-key="Tab" type="button">Tab</button>
+      <button class="tb-btn" data-key="Enter" type="button">Enter</button>
+      <button class="tb-btn" data-key="ArrowUp" type="button">Up</button>
+      <button class="tb-btn" data-key="ArrowDown" type="button">Down</button>
+      <button class="tb-btn" data-shortcut="alt_tab" type="button">Alt+Tab</button>
+      <button class="tb-btn" data-shortcut="win_d" type="button">Win+D</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var canvas = document.getElementById("screenCanvas");
+      var ctx = canvas.getContext("2d");
+      var mjpegImg = document.getElementById("mjpegImg");
+      var waitingBanner = document.getElementById("waitingBanner");
+      var waitTitle = document.getElementById("waitTitle");
+      var waitSub = document.getElementById("waitSub");
+      var toolbar = document.getElementById("toolbar");
+      var toggleMenuBtn = document.getElementById("toggleMenuBtn");
+      var connDot = document.getElementById("connDot");
+      var statusText = document.getElementById("statusText");
+      var fsBtn = document.getElementById("fsBtn");
+      var modeBtn = document.getElementById("modeBtn");
+      var fitBtn = document.getElementById("fitBtn");
+      var streamBtn = document.getElementById("streamBtn");
+      var keysBtn = document.getElementById("keysBtn");
+      var keyBar = document.getElementById("keyBar");
+      var textInput = document.getElementById("textInput");
+      var sendTextBtn = document.getElementById("sendTextBtn");
+      var closeKeysBtn = document.getElementById("closeKeysBtn");
+
+      var ws = null;
+      var reconnectTimer = null;
+      var pingTimer = null;
+      var dimTimer = null;
+      var wakeLock = null;
+
+      var streamMode = "ws"; // ws | mjpeg
+      var inputModes = ["touch", "scroll", "view"];
+      var inputModeIdx = 0;
+      var fitMode = "contain"; // contain | cover
+
+      var lastImageWidth = 1280;
+      var lastImageHeight = 720;
+      var drawnRect = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+      var decodingFrame = false;
+      var framesThisSecond = 0;
+      var currentFps = 0;
+
+      function resizeCanvas() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      setInterval(function () {
+        currentFps = framesThisSecond;
+        framesThisSecond = 0;
+        if (ws && ws.readyState === 1) {
+          statusText.textContent = currentFps + " FPS";
+        }
+      }, 1000);
+
+      function showToolbarTemporarily() {
+        toolbar.classList.remove("dimmed");
+        if (dimTimer) clearTimeout(dimTimer);
+        if (!toolbar.classList.contains("expanded")) {
+          dimTimer = setTimeout(function () {
+            toolbar.classList.add("dimmed");
+          }, 3500);
+        }
+      }
+
+      toggleMenuBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toolbar.classList.toggle("expanded");
+        showToolbarTemporarily();
+      });
+
+      function setStatus(state, text) {
+        connDot.className = "dot" + (state === "ok" ? " ok" : state === "err" ? " err" : "");
+        statusText.textContent = text;
+      }
+
+      function computeDrawRect(imgW, imgH, canvasW, canvasH) {
+        var imgRatio = imgW / Math.max(1, imgH);
+        var canRatio = canvasW / Math.max(1, canvasH);
+        var w, h, x, y;
+        if (fitMode === "cover") {
+          if (imgRatio > canRatio) {
+            h = canvasH;
+            w = h * imgRatio;
+          } else {
+            w = canvasW;
+            h = w / imgRatio;
+          }
+        } else {
+          if (imgRatio > canRatio) {
+            w = canvasW;
+            h = w / imgRatio;
+          } else {
+            h = canvasH;
+            w = h * imgRatio;
+          }
+        }
+        x = (canvasW - w) / 2;
+        y = (canvasH - h) / 2;
+        return { x: x, y: y, w: w, h: h };
+      }
+
+      function drawImageToCanvas(img) {
+        lastImageWidth = img.naturalWidth || img.width || 1280;
+        lastImageHeight = img.naturalHeight || img.height || 720;
+        var rect = computeDrawRect(lastImageWidth, lastImageHeight, canvas.width, canvas.height);
+        drawnRect = rect;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
+        framesThisSecond += 1;
+        waitingBanner.style.display = "none";
+      }
+
+      function renderBinaryFrame(blob) {
+        if (decodingFrame) {
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: "ack" }));
+          }
+          return;
+        }
+        decodingFrame = true;
+        var url = URL.createObjectURL(blob);
+        var img = new Image();
+        img.onload = function () {
+          drawImageToCanvas(img);
+          URL.revokeObjectURL(url);
+          decodingFrame = false;
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: "ack" }));
+          }
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          decodingFrame = false;
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: "ack" }));
+          }
+        };
+        img.src = url;
+      }
+
+      function connectWebSocket() {
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        if (ws) {
+          try { ws.close(); } catch (e) {}
+          ws = null;
+        }
+
+        var proto = window.location.protocol === "https:" ? "wss://" : "ws://";
+        var wsUrl = proto + window.location.host + "/ws/stream";
+        setStatus("warn", "Connecting");
+
+        try {
+          ws = new WebSocket(wsUrl);
+        } catch (err) {
+          setStatus("err", "WS Error");
+          scheduleReconnect();
+          return;
+        }
+
+        ws.binaryType = "blob";
+
+        ws.onopen = function () {
+          setStatus("ok", "Connected");
+          waitingBanner.style.display = "none";
+          if (pingTimer) clearInterval(pingTimer);
+          pingTimer = setInterval(function () {
+            if (ws && ws.readyState === 1) {
+              ws.send(JSON.stringify({ type: "ping", t: Date.now() }));
+            }
+          }, 3000);
+        };
+
+        ws.onmessage = function (evt) {
+          if (typeof evt.data === "string") {
+            return;
+          }
+          if (streamMode === "ws") {
+            renderBinaryFrame(evt.data);
+          }
+        };
+
+        ws.onclose = function () {
+          setStatus("err", "Disconnected");
+          waitTitle.textContent = "Reconnecting to Laptop...";
+          waitSub.textContent = "Check USB cable or Wi-Fi connection.";
+          if (streamMode === "ws") {
+            waitingBanner.style.display = "block";
+          }
+          if (pingTimer) {
+            clearInterval(pingTimer);
+            pingTimer = null;
+          }
+          scheduleReconnect();
+        };
+
+        ws.onerror = function () {
+          setStatus("err", "Error");
+        };
+      }
+
+      function scheduleReconnect() {
+        if (reconnectTimer) return;
+        reconnectTimer = setTimeout(function () {
+          reconnectTimer = null;
+          connectWebSocket();
+        }, 1500);
+      }
+
+      function sendControl(payload) {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify(payload));
+        }
+      }
+
+      // Fullscreen + WakeLock
+      fsBtn.addEventListener("click", function () {
+        var el = document.documentElement;
+        var isFs = document.fullscreenElement || document.webkitFullscreenElement;
+        if (!isFs) {
+          var req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+          if (req) {
+            try { req.call(el); } catch (e) {}
+          }
+          if (navigator.wakeLock && navigator.wakeLock.request) {
+            try {
+              navigator.wakeLock.request("screen").then(function (lock) {
+                wakeLock = lock;
+              }).catch(function () {});
+            } catch (e) {}
+          }
+          fsBtn.textContent = "Exit Full";
+        } else {
+          var exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) {
+            try { exit.call(document); } catch (e) {}
+          }
+          fsBtn.textContent = "Fullscreen";
+        }
+      });
+
+      modeBtn.addEventListener("click", function () {
+        inputModeIdx = (inputModeIdx + 1) % inputModes.length;
+        var m = inputModes[inputModeIdx];
+        var label = m === "touch" ? "Touch" : m === "scroll" ? "Scroll" : "View";
+        modeBtn.textContent = "Mode: " + label;
+        modeBtn.className = "tb-btn" + (m !== "view" ? " active" : "");
+      });
+
+      fitBtn.addEventListener("click", function () {
+        fitMode = fitMode === "contain" ? "cover" : "contain";
+        fitBtn.textContent = "Fit: " + (fitMode === "contain" ? "Contain" : "Cover");
+        mjpegImg.style.objectFit = fitMode;
+      });
+
+      streamBtn.addEventListener("click", function () {
+        if (streamMode === "ws") {
+          streamMode = "mjpeg";
+          streamBtn.textContent = "Stream: MJPEG";
+          canvas.style.display = "none";
+          mjpegImg.style.display = "block";
+          mjpegImg.src = "/stream.mjpeg?t=" + Date.now();
+          waitingBanner.style.display = "none";
+        } else {
+          streamMode = "ws";
+          streamBtn.textContent = "Stream: WS";
+          mjpegImg.src = "";
+          mjpegImg.style.display = "none";
+          canvas.style.display = "block";
+        }
+      });
+
+      keysBtn.addEventListener("click", function () {
+        keyBar.classList.toggle("open");
+        if (keyBar.classList.contains("open")) {
+          textInput.focus();
+        }
+      });
+
+      closeKeysBtn.addEventListener("click", function () {
+        keyBar.classList.remove("open");
+      });
+
+      sendTextBtn.addEventListener("click", function () {
+        if (textInput.value) {
+          sendControl({ type: "touch", action: "text", text: textInput.value });
+          textInput.value = "";
+        }
+      });
+
+      textInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (textInput.value) {
+            sendControl({ type: "touch", action: "text", text: textInput.value });
+            textInput.value = "";
+          } else {
+            sendControl({ type: "touch", action: "key", key: "Enter" });
+          }
+        }
+      });
+
+      var keyButtons = keyBar.querySelectorAll("[data-key], [data-shortcut]");
+      for (var i = 0; i < keyButtons.length; i++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            var k = btn.getAttribute("data-key");
+            var sc = btn.getAttribute("data-shortcut");
+            if (k) {
+              sendControl({ type: "touch", action: "key", key: k });
+            } else if (sc) {
+              sendControl({ type: "touch", action: "shortcut", combo: sc });
+            }
+          });
+        })(keyButtons[i]);
+      }
+
+      // Touch & mouse input mapping
+      function getNormalizedCoords(clientX, clientY) {
+        var el = streamMode === "mjpeg" ? mjpegImg : canvas;
+        var bounds = el.getBoundingClientRect();
+        var dpr = streamMode === "mjpeg" ? 1 : (canvas.width / Math.max(1, bounds.width));
+
+        var rect;
+        if (streamMode === "mjpeg") {
+          var mw = mjpegImg.naturalWidth || lastImageWidth;
+          var mh = mjpegImg.naturalHeight || lastImageHeight;
+          rect = computeDrawRect(mw, mh, bounds.width, bounds.height);
+        } else {
+          rect = drawnRect;
+        }
+
+        var localX = (clientX - bounds.left) * dpr;
+        var localY = (clientY - bounds.top) * dpr;
+        var nx = (localX - rect.x) / Math.max(1, rect.w);
+        var ny = (localY - rect.y) / Math.max(1, rect.h);
+        if (nx < 0) nx = 0;
+        if (nx > 1) nx = 1;
+        if (ny < 0) ny = 0;
+        if (ny > 1) ny = 1;
+        return { x: nx, y: ny };
+      }
+
+      function spawnRipple(clientX, clientY) {
+        var r = document.createElement("div");
+        r.className = "ripple";
+        r.style.left = clientX + "px";
+        r.style.top = clientY + "px";
+        document.body.appendChild(r);
+        setTimeout(function () {
+          if (r.parentNode) r.parentNode.removeChild(r);
+        }, 380);
+      }
+
+      var activeGesture = null;
+      var lastTapTime = 0;
+      var lastMoveSent = 0;
+
+      function onTouchStart(clientX, clientY) {
+        showToolbarTemporarily();
+        var mode = inputModes[inputModeIdx];
+        if (mode === "view") return;
+
+        var coords = getNormalizedCoords(clientX, clientY);
+        var now = Date.now();
+        activeGesture = {
+          startX: clientX,
+          startY: clientY,
+          lastX: clientX,
+          lastY: clientY,
+          startTime: now,
+          dragging: false,
+          longPressed: false,
+          mode: mode,
+          timer: null
+        };
+
+        if (mode === "touch") {
+          activeGesture.timer = setTimeout(function () {
+            if (activeGesture && !activeGesture.dragging) {
+              activeGesture.longPressed = true;
+              spawnRipple(clientX, clientY);
+              sendControl({ type: "touch", action: "rightclick", x: coords.x, y: coords.y });
+            }
+          }, 550);
+        }
+      }
+
+      function onTouchMove(clientX, clientY) {
+        if (!activeGesture) return;
+        var dxTotal = clientX - activeGesture.startX;
+        var dyTotal = clientY - activeGesture.startY;
+        var dist = Math.sqrt(dxTotal * dxTotal + dyTotal * dyTotal);
+        var coords = getNormalizedCoords(clientX, clientY);
+        var now = Date.now();
+
+        if (activeGesture.mode === "scroll") {
+          var stepY = Math.round((clientY - activeGesture.lastY) * 2.2);
+          activeGesture.lastX = clientX;
+          activeGesture.lastY = clientY;
+          if (Math.abs(stepY) >= 2 && (now - lastMoveSent) >= 25) {
+            lastMoveSent = now;
+            sendControl({ type: "touch", action: "scroll", x: coords.x, y: coords.y, dy: stepY });
+          }
+          return;
+        }
+
+        if (activeGesture.mode === "touch") {
+          if (!activeGesture.dragging && dist > 10 && !activeGesture.longPressed) {
+            activeGesture.dragging = true;
+            if (activeGesture.timer) {
+              clearTimeout(activeGesture.timer);
+              activeGesture.timer = null;
+            }
+            var startCoords = getNormalizedCoords(activeGesture.startX, activeGesture.startY);
+            sendControl({ type: "touch", action: "down", x: startCoords.x, y: startCoords.y });
+          }
+          if (activeGesture.dragging && (now - lastMoveSent) >= 25) {
+            lastMoveSent = now;
+            sendControl({ type: "touch", action: "move", x: coords.x, y: coords.y });
+          }
+        }
+      }
+
+      function onTouchEnd(clientX, clientY) {
+        if (!activeGesture) return;
+        if (activeGesture.timer) {
+          clearTimeout(activeGesture.timer);
+        }
+        var coords = getNormalizedCoords(clientX, clientY);
+
+        if (activeGesture.mode === "touch") {
+          if (activeGesture.dragging) {
+            sendControl({ type: "touch", action: "up", x: coords.x, y: coords.y });
+          } else if (!activeGesture.longPressed) {
+            var now = Date.now();
+            spawnRipple(clientX, clientY);
+            if ((now - lastTapTime) < 320) {
+              sendControl({ type: "touch", action: "dblclick", x: coords.x, y: coords.y });
+              lastTapTime = 0;
+            } else {
+              sendControl({ type: "touch", action: "click", x: coords.x, y: coords.y });
+              lastTapTime = now;
+            }
+          }
+        }
+        activeGesture = null;
+      }
+
+      var stage = document.getElementById("stage");
+      stage.addEventListener("touchstart", function (e) {
+        if (e.touches.length === 1) {
+          e.preventDefault();
+          onTouchStart(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchmove", function (e) {
+        if (e.touches.length === 1) {
+          e.preventDefault();
+          onTouchMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchend", function (e) {
+        if (e.changedTouches.length >= 1) {
+          e.preventDefault();
+          onTouchEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        }
+      }, { passive: false });
+
+      // Mouse fallback for testing on a desktop browser
+      var mouseDown = false;
+      stage.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) return;
+        mouseDown = true;
+        onTouchStart(e.clientX, e.clientY);
+      });
+      window.addEventListener("mousemove", function (e) {
+        if (mouseDown) onTouchMove(e.clientX, e.clientY);
+      });
+      window.addEventListener("mouseup", function (e) {
+        if (mouseDown) {
+          mouseDown = false;
+          onTouchEnd(e.clientX, e.clientY);
+        }
+      });
+
+      connectWebSocket();
+    })();
+  </script>
+</body>
+</html>
