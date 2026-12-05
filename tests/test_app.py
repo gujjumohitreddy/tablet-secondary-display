@@ -16,6 +16,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+import numpy as np
 from PIL import Image
 
 from app.adb_bridge import find_adb_executable, parse_adb_devices_output
@@ -24,6 +25,8 @@ from app.display import (
     CaptureRect,
     MonitorInfo,
     ScreenCapturer,
+    _draw_cursor_on_array,
+    _encode_array_jpeg,
     compute_capture_rect,
     get_system_telemetry,
     select_monitor,
@@ -125,6 +128,14 @@ def test_encode_pil_frame_resizes_and_outputs_jpeg() -> None:
     jpeg_bytes = capturer.encode_pil_frame(img, rect)
     assert jpeg_bytes[:2] == b"\xff\xd8"
     assert jpeg_bytes[-2:] == b"\xff\xd9"
+
+    # Also test zero-copy BGRA numpy cursor overlay + SIMD encode path
+    bgra = np.zeros((720, 1280, 4), dtype=np.uint8)
+    _draw_cursor_on_array(bgra, (100, 100), rect)
+    assert int(bgra[102, 101, 0]) == 255  # white fill inside pointer
+    bgra_jpeg = _encode_array_jpeg(bgra, 72, "BGRA")
+    assert bgra_jpeg[:2] == b"\xff\xd8"
+    assert bgra_jpeg[-2:] == b"\xff\xd9"
 
 
 def test_keyboard_and_telemetry_helpers() -> None:

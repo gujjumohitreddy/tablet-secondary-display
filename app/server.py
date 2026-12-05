@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import time
 from typing import Any
@@ -134,40 +135,42 @@ class TabletDisplayApp:
                 jpeg_bytes, rect = await loop.run_in_executor(
                     self._capture_executor,
                     self.capturer.capture_jpeg_frame,
+                    True,
                 )
-                self._frame_seq += 1
-                window_frames += 1
-                window_bytes += len(jpeg_bytes)
+                if jpeg_bytes is not None:
+                    self._frame_seq += 1
+                    window_frames += 1
+                    window_bytes += len(jpeg_bytes)
 
-                now = time.time()
-                # Broadcast to WebSocket clients with backpressure control.
-                for ws, state in list(self._ws_clients.items()):
-                    if ws.closed:
-                        self._ws_clients.pop(ws, None)
-                        continue
-                    # Release stall lock if an old device missed an ack for >0.6s.
-                    if state.in_flight >= 2 and (now - state.last_frame_sent) > 0.6:
-                        state.in_flight = 0
-                    if state.in_flight < 2:
-                        try:
-                            await ws.send_bytes(jpeg_bytes)
-                            state.in_flight += 1
-                            state.last_frame_sent = now
-                            state.frames_sent += 1
-                        except Exception:
+                    now = time.time()
+                    # Broadcast to WebSocket clients with tight backpressure control.
+                    for ws, state in list(self._ws_clients.items()):
+                        if ws.closed:
                             self._ws_clients.pop(ws, None)
+                            continue
+                        # Release stall lock if an old device missed an ack for >0.35s.
+                        if state.in_flight >= 2 and (now - state.last_frame_sent) > 0.35:
+                            state.in_flight = 0
+                        if state.in_flight < 2:
+                            try:
+                                await ws.send_bytes(jpeg_bytes)
+                                state.in_flight += 1
+                                state.last_frame_sent = now
+                                state.frames_sent += 1
+                            except Exception:
+                                self._ws_clients.pop(ws, None)
 
-                # Push to MJPEG fallback queues (drop stale queued frame if consumer is slow).
-                for q in list(self._mjpeg_queues):
-                    if q.full():
+                    # Push to MJPEG fallback queues (drop stale queued frame if consumer is slow).
+                    for q in list(self._mjpeg_queues):
+                        if q.full():
+                            try:
+                                q.get_nowait()
+                            except asyncio.QueueEmpty:
+                                pass
                         try:
-                            q.get_nowait()
-                        except asyncio.QueueEmpty:
+                            q.put_nowait(jpeg_bytes)
+                        except asyncio.QueueFull:
                             pass
-                    try:
-                        q.put_nowait(jpeg_bytes)
-                    except asyncio.QueueFull:
-                        pass
 
                 elapsed_window = time.perf_counter() - window_start
                 if elapsed_window >= 1.0:
@@ -212,6 +215,17 @@ class TabletDisplayApp:
     async def handle_ws_stream(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=20.0, max_msg_size=2 * 1024 * 1024)
         await ws.prepare(request)
+
+        # Disable Nagle's algorithm so frames, acks, and cursor moves send with zero TCP coalescing lag.
+        if request.transport is not None:
+            sock = request.transport.get_extra_info("socket")
+            if sock is not None:
+                try:
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                except OSError:
+                    pass
+
+        self.capturer.request_keyframe()
 
         client_id = self._next_client_id
         self._next_client_id += 1
@@ -262,6 +276,7 @@ class TabletDisplayApp:
                         patch = data.get("config")
                         if isinstance(patch, dict):
                             updated = self.config.update_from_dict(patch)
+                            self.capturer.request_keyframe()
                             await ws.send_str(json.dumps({"type": "config_updated", "config": updated}))
                     elif msg_type == "touch":
                         if self.config.touch_enabled:
@@ -306,6 +321,7 @@ class TabletDisplayApp:
         await response.prepare(request)
         queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=2)
         self._mjpeg_queues.add(queue)
+        self.capturer.request_keyframe()
         try:
             while True:
                 frame = await queue.get()
@@ -397,6 +413,7 @@ class TabletDisplayApp:
             return web.json_response({"error": "JSON object expected"}, status=400)
 
         updated = self.config.update_from_dict(payload)
+        self.capturer.request_keyframe()
         return web.json_response({"ok": True, "config": updated})
 
     async def handle_api_adb_connect(self, request: web.Request) -> web.Response:

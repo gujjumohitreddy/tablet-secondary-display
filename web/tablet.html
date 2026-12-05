@@ -642,6 +642,7 @@
       var lastImageHeight = 720;
       var drawnRect = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
       var decodingFrame = false;
+      var pendingBlob = null;
       var framesThisSecond = 0;
       var currentFps = 0;
 
@@ -742,32 +743,59 @@
         waitingBanner.style.display = "none";
       }
 
-      function renderBinaryFrame(blob) {
-        if (decodingFrame) {
-          if (ws && ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: "ack" }));
-          }
-          return;
+      function sendAck() {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: "ack" }));
         }
-        decodingFrame = true;
+      }
+
+      function decodeViaImageElement(blob) {
         var url = URL.createObjectURL(blob);
         var img = new Image();
         img.onload = function () {
           drawImageToCanvas(img);
           URL.revokeObjectURL(url);
           decodingFrame = false;
-          if (ws && ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: "ack" }));
-          }
+          sendAck();
+          if (pendingBlob) processNextFrame();
         };
         img.onerror = function () {
           URL.revokeObjectURL(url);
           decodingFrame = false;
-          if (ws && ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: "ack" }));
-          }
+          sendAck();
+          if (pendingBlob) processNextFrame();
         };
         img.src = url;
+      }
+
+      function processNextFrame() {
+        if (decodingFrame || !pendingBlob) return;
+        var blob = pendingBlob;
+        pendingBlob = null;
+        decodingFrame = true;
+
+        if (window.createImageBitmap) {
+          window.createImageBitmap(blob).then(function (bmp) {
+            drawImageToCanvas(bmp);
+            if (bmp.close) bmp.close();
+            decodingFrame = false;
+            sendAck();
+            if (pendingBlob) processNextFrame();
+          }).catch(function () {
+            decodeViaImageElement(blob);
+          });
+        } else {
+          decodeViaImageElement(blob);
+        }
+      }
+
+      function renderBinaryFrame(blob) {
+        // Keep only the latest frame in pendingBlob so stale frames never queue up.
+        if (pendingBlob) {
+          sendAck();
+        }
+        pendingBlob = blob;
+        processNextFrame();
       }
 
       function updateTelemetryUI(data) {

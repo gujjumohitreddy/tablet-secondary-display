@@ -7,9 +7,14 @@ import os
 import re
 import socket
 import subprocess
+import time
 from typing import Any
 
 import qrcode
+
+_WIFI_CACHE: dict[str, Any] = {"ts": 0.0, "val": None}
+_BT_CACHE: dict[str, Any] = {"ts": 0.0, "val": None}
+_FW_CACHE: dict[str, Any] = {"ts": 0.0, "val": None}
 
 
 def _is_virtual_or_link_local(ip: str) -> bool:
@@ -78,32 +83,41 @@ def get_mdns_hostname() -> str | None:
     return None
 
 
-def get_wifi_info() -> dict[str, Any]:
-    """Read connected Windows Wi-Fi SSID if available."""
-    if os.name != "nt":
-        return {"connected": False, "ssid": None}
-    try:
-        out = subprocess.check_output(
-            ["netsh", "wlan", "show", "interfaces"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=3,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        state_match = re.search(r"^\s*State\s*:\s*(.+)$", out, re.MULTILINE)
-        ssid_match = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.MULTILINE)
-        state = state_match.group(1).strip().lower() if state_match else ""
-        ssid = ssid_match.group(1).strip() if ssid_match else None
-        return {
-            "connected": state == "connected",
-            "ssid": ssid if state == "connected" else None,
-        }
-    except Exception:
-        return {"connected": False, "ssid": None}
+def get_wifi_info(force_refresh: bool = False) -> dict[str, Any]:
+    """Read connected Windows Wi-Fi SSID if available (cached for 15s)."""
+    now = time.monotonic()
+    if not force_refresh and _WIFI_CACHE["val"] is not None and (now - _WIFI_CACHE["ts"]) < 15.0:
+        return _WIFI_CACHE["val"]
+
+    res: dict[str, Any] = {"connected": False, "ssid": None}
+    if os.name == "nt":
+        try:
+            out = subprocess.check_output(
+                ["netsh", "wlan", "show", "interfaces"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            state_match = re.search(r"^\s*State\s*:\s*(.+)$", out, re.MULTILINE)
+            ssid_match = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.MULTILINE)
+            state = state_match.group(1).strip().lower() if state_match else ""
+            ssid = ssid_match.group(1).strip() if ssid_match else None
+            res = {"connected": state == "connected", "ssid": ssid if state == "connected" else None}
+        except Exception:
+            pass
+
+    _WIFI_CACHE["ts"] = now
+    _WIFI_CACHE["val"] = res
+    return res
 
 
-def get_bluetooth_pan_info() -> dict[str, Any]:
-    """Detect Windows Bluetooth radio status and active Bluetooth PAN IPv4 address."""
+def get_bluetooth_pan_info(force_refresh: bool = False) -> dict[str, Any]:
+    """Detect Windows Bluetooth radio status and active Bluetooth PAN IPv4 address (cached 15s)."""
+    now = time.monotonic()
+    if not force_refresh and _BT_CACHE["val"] is not None and (now - _BT_CACHE["ts"]) < 15.0:
+        return _BT_CACHE["val"]
+
     info: dict[str, Any] = {
         "radio_ready": False,
         "radio_name": None,
@@ -111,6 +125,8 @@ def get_bluetooth_pan_info() -> dict[str, Any]:
         "pan_active": False,
     }
     if os.name != "nt":
+        _BT_CACHE["ts"] = now
+        _BT_CACHE["val"] = info
         return info
 
     try:
@@ -121,7 +137,6 @@ def get_bluetooth_pan_info() -> dict[str, Any]:
             timeout=3,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        # Look for an adapter block containing "Bluetooth" with an IPv4 address.
         blocks = re.split(r"\r?\n(?=\S)", out)
         for block in blocks:
             first_line = block.splitlines()[0] if block else ""
@@ -157,14 +172,22 @@ def get_bluetooth_pan_info() -> dict[str, Any]:
     except Exception:
         pass
 
+    _BT_CACHE["ts"] = now
+    _BT_CACHE["val"] = info
     return info
 
 
-def check_firewall_rule(port: int) -> dict[str, Any]:
-    """Check whether Windows Firewall already has an inbound rule for OmniDisplay."""
+def check_firewall_rule(port: int, force_refresh: bool = False) -> dict[str, Any]:
+    """Check whether Windows Firewall already has an inbound rule for OmniDisplay (cached 15s)."""
     if os.name != "nt":
         return {"allowed": True, "rule_name": None}
+
+    now = time.monotonic()
+    if not force_refresh and _FW_CACHE["val"] is not None and (now - _FW_CACHE["ts"]) < 15.0:
+        return _FW_CACHE["val"]
+
     rule_name = f"OmniDisplay-TCP-{port}"
+    res = {"allowed": False, "rule_name": rule_name}
     try:
         proc = subprocess.run(
             ["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule_name}"],
@@ -173,10 +196,13 @@ def check_firewall_rule(port: int) -> dict[str, Any]:
             timeout=3,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        allowed = proc.returncode == 0 and rule_name in (proc.stdout or "")
-        return {"allowed": allowed, "rule_name": rule_name}
+        res["allowed"] = proc.returncode == 0 and rule_name in (proc.stdout or "")
     except Exception:
-        return {"allowed": False, "rule_name": rule_name}
+        pass
+
+    _FW_CACHE["ts"] = now
+    _FW_CACHE["val"] = res
+    return res
 
 
 def allow_firewall_port(port: int) -> dict[str, Any]:
@@ -195,6 +221,7 @@ def allow_firewall_port(port: int) -> dict[str, Any]:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if proc.returncode == 0:
+            check_firewall_rule(port, force_refresh=True)
             return {"ok": True, "message": f"Wi-Fi Firewall rule added for port {port}."}
     except Exception:
         pass
@@ -208,7 +235,7 @@ def allow_firewall_port(port: int) -> dict[str, Any]:
             text=True,
             timeout=30,
         )
-        status = check_firewall_rule(port)
+        status = check_firewall_rule(port, force_refresh=True)
         if status["allowed"] or elev.returncode == 0:
             return {"ok": True, "message": f"Wi-Fi Firewall rule enabled for port {port}."}
         return {"ok": False, "message": "Firewall prompt was cancelled or failed."}

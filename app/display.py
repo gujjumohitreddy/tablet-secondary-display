@@ -1,4 +1,4 @@
-"""Windows monitor enumeration, virtual display status, and screen capture."""
+"""Windows monitor enumeration, virtual display status, telemetry, and high-speed screen capture."""
 
 from __future__ import annotations
 
@@ -12,9 +12,40 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 import mss
+import numpy as np
 from PIL import Image, ImageDraw
 
+try:
+    import simplejpeg  # type: ignore[import-untyped]
+except ImportError:
+    simplejpeg = None
+
 from app.config import AppConfig
+
+# Precomputed 16x11 pointer bitmap: 0=transparent, 1=white fill, 2=black border
+_CURSOR_ROWS = (
+    "20000000000",
+    "22000000000",
+    "21200000000",
+    "21120000000",
+    "21112000000",
+    "21111200000",
+    "21111120000",
+    "21111112000",
+    "21111111200",
+    "21111122220",
+    "21121120000",
+    "21202112000",
+    "22002112000",
+    "00000211200",
+    "00000211200",
+    "00000022000",
+)
+_CURSOR_MASK = np.array([[int(ch) for ch in row] for row in _CURSOR_ROWS], dtype=np.uint8)
+_CURSOR_WHITE = _CURSOR_MASK == 1
+_CURSOR_BLACK = _CURSOR_MASK == 2
+
+_VDD_CACHE: dict[str, Any] = {"ts": 0.0, "val": None}
 
 
 def enable_per_monitor_dpi_awareness() -> None:
@@ -22,7 +53,6 @@ def enable_per_monitor_dpi_awareness() -> None:
     if os.name != "nt":
         return
     try:
-        # PROCESS_PER_MONITOR_DPI_AWARE = 2
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
         try:
@@ -35,7 +65,7 @@ def enable_per_monitor_dpi_awareness() -> None:
 class MonitorInfo:
     """Normalized monitor metadata."""
 
-    id: int  # 1-based mss monitor index
+    id: int
     name: str
     left: int
     top: int
@@ -139,12 +169,7 @@ def _get_windows_display_names() -> dict[tuple[int, int], tuple[str, bool]]:
                 desc = info.szDevice
                 is_virt = False
                 if user32.EnumDisplayDevicesW(info.szDevice, 0, ctypes.byref(dev), 0):
-                    adapter_dev = DISPLAY_DEVICEW()
-                    adapter_dev.cb = ctypes.sizeof(DISPLAY_DEVICEW)
-                    # Check adapter string for virtual display indicators
-                    user32.EnumDisplayDevicesW(None, 0, ctypes.byref(adapter_dev), 0)
                     desc = dev.DeviceString or info.szDevice
-                # Check display adapter name by enumerating adapters matching szDevice
                 idx = 0
                 ad = DISPLAY_DEVICEW()
                 ad.cb = ctypes.sizeof(DISPLAY_DEVICEW)
@@ -183,7 +208,6 @@ def list_monitors() -> list[MonitorInfo]:
     win_names = _get_windows_display_names()
     monitors: list[MonitorInfo] = []
     with _create_mss() as sct:
-        # sct.monitors[0] is the bounding box of all monitors; 1..N are individual displays.
         for idx, mon in enumerate(sct.monitors[1:], start=1):
             left = int(mon["left"])
             top = int(mon["top"])
@@ -219,7 +243,6 @@ def select_monitor(monitors: list[MonitorInfo], configured_index: int) -> Monito
         raise RuntimeError("No active monitors detected")
     if configured_index == 0:
         if len(monitors) >= 2:
-            # Prefer a virtual display or non-primary monitor.
             for mon in monitors:
                 if mon.is_virtual:
                     return mon
@@ -235,44 +258,52 @@ def select_monitor(monitors: list[MonitorInfo], configured_index: int) -> Monito
     return monitors[0]
 
 
-def detect_virtual_display_driver() -> dict[str, Any]:
-    """Check if a Windows Virtual Display Driver (IddCx / VDD / usbmmidd) is installed."""
-    if os.name != "nt":
-        return {"installed": False, "driver_name": None}
-    try:
-        proc = subprocess.run(
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                (
-                    "Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | "
-                    "Select-Object -Property FriendlyName, Status | ConvertTo-Json -Compress"
-                ),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=4,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        raw = (proc.stdout or "").strip()
-        if raw:
-            import json
+def detect_virtual_display_driver(force_refresh: bool = False) -> dict[str, Any]:
+    """Check if a Windows Virtual Display Driver (IddCx / VDD / usbmmidd) is installed (cached)."""
+    now = time.monotonic()
+    if not force_refresh and _VDD_CACHE["val"] is not None and (now - _VDD_CACHE["ts"]) < 15.0:
+        return _VDD_CACHE["val"]
 
-            parsed = json.loads(raw)
-            items = parsed if isinstance(parsed, list) else [parsed]
-            for item in items:
-                fname = str(item.get("FriendlyName", ""))
-                lower = fname.lower()
-                if any(tok in lower for tok in ("virtual display", "idd", "usbmmidd", "parsec", "mikethetech")):
-                    return {
-                        "installed": True,
-                        "driver_name": fname,
-                        "status": item.get("Status", "Unknown"),
-                    }
-    except Exception:
-        pass
-    return {"installed": False, "driver_name": None, "status": None}
+    res: dict[str, Any] = {"installed": False, "driver_name": None, "status": None}
+    if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    (
+                        "Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | "
+                        "Select-Object -Property FriendlyName, Status | ConvertTo-Json -Compress"
+                    ),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=4,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            raw = (proc.stdout or "").strip()
+            if raw:
+                import json
+
+                parsed = json.loads(raw)
+                items = parsed if isinstance(parsed, list) else [parsed]
+                for item in items:
+                    fname = str(item.get("FriendlyName", ""))
+                    lower = fname.lower()
+                    if any(tok in lower for tok in ("virtual display", "idd", "usbmmidd", "parsec", "mikethetech")):
+                        res = {
+                            "installed": True,
+                            "driver_name": fname,
+                            "status": item.get("Status", "Unknown"),
+                        }
+                        break
+        except Exception:
+            pass
+
+    _VDD_CACHE["ts"] = now
+    _VDD_CACHE["val"] = res
+    return res
 
 
 def get_system_telemetry() -> dict[str, Any]:
@@ -353,7 +384,7 @@ def draw_cursor_overlay(
     cursor_pos: tuple[int, int] | None,
     capture_rect: CaptureRect,
 ) -> None:
-    """Draw a high-contrast pointer onto the captured image when cursor is inside capture_rect."""
+    """Draw a high-contrast pointer onto a PIL image when cursor is inside capture_rect."""
     if cursor_pos is None:
         return
     cx, cy = cursor_pos
@@ -368,7 +399,6 @@ def draw_cursor_overlay(
     py = int(rel_y * scale_y)
 
     draw = ImageDraw.Draw(image)
-    # Crisp arrow polygon with dark outline and white fill for visibility on any background.
     arrow = [
         (px, py),
         (px, py + 18),
@@ -381,8 +411,64 @@ def draw_cursor_overlay(
     draw.polygon(arrow, fill="#ffffff", outline="#000000")
 
 
+def _draw_cursor_on_array(
+    arr: np.ndarray,
+    cursor_pos: tuple[int, int] | None,
+    capture_rect: CaptureRect,
+) -> None:
+    """Draw crisp pointer directly onto an RGB/BGRA numpy buffer in ~20 microseconds."""
+    if cursor_pos is None:
+        return
+    cx, cy = cursor_pos
+    rel_x = cx - capture_rect.left
+    rel_y = cy - capture_rect.top
+    if not (0 <= rel_x < capture_rect.width and 0 <= rel_y < capture_rect.height):
+        return
+
+    h, w, c = arr.shape
+    px = int(rel_x * (w / max(1, capture_rect.width)))
+    py = int(rel_y * (h / max(1, capture_rect.height)))
+    if px >= w or py >= h or px < 0 or py < 0:
+        return
+
+    mh, mw = _CURSOR_MASK.shape
+    dy = min(mh, h - py)
+    dx = min(mw, w - px)
+    if dy <= 0 or dx <= 0:
+        return
+
+    roi = arr[py : py + dy, px : px + dx]
+    w_mask = _CURSOR_WHITE[:dy, :dx]
+    b_mask = _CURSOR_BLACK[:dy, :dx]
+    if c == 4:
+        roi[w_mask] = (255, 255, 255, 255)
+        roi[b_mask] = (0, 0, 0, 255)
+    else:
+        roi[w_mask] = (255, 255, 255)
+        roi[b_mask] = (0, 0, 0)
+
+
+def _encode_array_jpeg(arr: np.ndarray, quality: int, colorspace: str) -> bytes:
+    """Encode RGB or BGRA numpy array using SIMD simplejpeg when available, else Pillow."""
+    if simplejpeg is not None:
+        return simplejpeg.encode_jpeg(
+            arr,
+            quality=quality,
+            colorspace=colorspace,
+            colorsubsampling="420",
+            fastdct=True,
+        )
+    if colorspace == "BGRA":
+        img = Image.fromarray(arr[:, :, 2::-1], mode="RGB")
+    else:
+        img = Image.fromarray(arr, mode="RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality, optimize=False)
+    return buf.getvalue()
+
+
 class ScreenCapturer:
-    """Thread-safe screen capturer that encodes resized JPEG frames."""
+    """Thread-safe, zero-lag screen capturer using SIMD JPEG and frame-diff skipping."""
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
@@ -392,6 +478,14 @@ class ScreenCapturer:
         self._last_error: str | None = None
         self._cached_monitors: list[MonitorInfo] = []
         self._monitors_cached_at: float = 0.0
+        self._last_sample: np.ndarray | None = None
+        self._last_state_key: tuple[Any, ...] | None = None
+        self._last_sent_ts: float = 0.0
+        self._force_keyframe: bool = True
+
+    def request_keyframe(self) -> None:
+        """Force the next capture call to emit a fresh JPEG frame."""
+        self._force_keyframe = True
 
     def get_active_capture_rect(self, force_refresh: bool = False) -> CaptureRect:
         """Resolve the current CaptureRect from active monitors and config."""
@@ -426,14 +520,8 @@ class ScreenCapturer:
         if self.config.show_cursor:
             draw_cursor_overlay(img, get_cursor_position(), rect)
 
-        buf = io.BytesIO()
-        img.save(
-            buf,
-            format="JPEG",
-            quality=self.config.jpeg_quality,
-            optimize=False,
-        )
-        return buf.getvalue()
+        arr = np.asarray(img, dtype=np.uint8)
+        return _encode_array_jpeg(arr, self.config.jpeg_quality, "RGB")
 
     def _build_paused_frame(self, rect: CaptureRect, reason: str) -> bytes:
         """Generate a lightweight status JPEG when Windows blocks BitBlt (e.g., lock screen/UAC)."""
@@ -448,12 +536,10 @@ class ScreenCapturer:
             f"Unlock Windows or dismiss UAC prompt to resume ({reason[:64]})",
             fill=(148, 163, 184),
         )
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=70)
-        return buf.getvalue()
+        return _encode_array_jpeg(np.asarray(img, dtype=np.uint8), 70, "RGB")
 
-    def capture_jpeg_frame(self) -> tuple[bytes, CaptureRect]:
-        """Capture one frame and encode it to JPEG bytes. Intended to run in a worker thread."""
+    def capture_jpeg_frame(self, skip_unchanged: bool = False) -> tuple[bytes | None, CaptureRect]:
+        """Capture one frame and encode it to JPEG bytes (or None if unchanged when skip_unchanged=True)."""
         t0 = time.perf_counter()
         if self._sct is None:
             enable_per_monitor_dpi_awareness()
@@ -466,13 +552,64 @@ class ScreenCapturer:
             "width": rect.width,
             "height": rect.height,
         }
+        cursor_pos = get_cursor_position() if self.config.show_cursor else None
+        now = time.monotonic()
+
         try:
             shot = self._sct.grab(bbox)
-            img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
-            jpeg_bytes = self.encode_pil_frame(img, rect)
+            raw_bgra = np.frombuffer(shot.bgra, dtype=np.uint8).reshape(shot.height, shot.width, 4)
+
+            state_key = (
+                rect.left,
+                rect.top,
+                rect.width,
+                rect.height,
+                cursor_pos,
+                self.config.max_width,
+                self.config.jpeg_quality,
+            )
+            sample = raw_bgra[::12, ::12, :3]
+
+            if (
+                skip_unchanged
+                and not self._force_keyframe
+                and self._last_sample is not None
+                and self._last_state_key == state_key
+                and self._last_sample.shape == sample.shape
+                and (now - self._last_sent_ts) < 2.5
+                and np.array_equal(self._last_sample, sample)
+            ):
+                self._last_error = None
+                return None, rect
+
+            self._last_sample = sample.copy()
+            self._last_state_key = state_key
+            self._last_sent_ts = now
+            self._force_keyframe = False
+
+            max_w = self.config.max_width
+            if max_w > 0 and shot.width > max_w:
+                new_h = max(2, int(shot.height * (max_w / shot.width)))
+                # Fast Pillow resize from BGRX raw view, then SIMD RGB encode.
+                img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+                img = img.resize((max_w, new_h), Image.Resampling.BILINEAR)
+                arr_rgb = np.array(img, dtype=np.uint8, copy=True)
+                if self.config.show_cursor:
+                    _draw_cursor_on_array(arr_rgb, cursor_pos, rect)
+                jpeg_bytes = _encode_array_jpeg(arr_rgb, self.config.jpeg_quality, "RGB")
+            else:
+                arr_bgra = raw_bgra.copy() if self.config.show_cursor else raw_bgra
+                if self.config.show_cursor:
+                    _draw_cursor_on_array(arr_bgra, cursor_pos, rect)
+                jpeg_bytes = _encode_array_jpeg(arr_bgra, self.config.jpeg_quality, "BGRA")
+
             self._last_error = None
         except Exception as exc:
             self._last_error = str(exc)
+            if skip_unchanged and not self._force_keyframe and (now - self._last_sent_ts) < 1.0:
+                return None, rect
+            self._last_sent_ts = now
+            self._force_keyframe = False
             jpeg_bytes = self._build_paused_frame(rect, self._last_error)
 
         self._last_encode_ms = round((time.perf_counter() - t0) * 1000.0, 2)
