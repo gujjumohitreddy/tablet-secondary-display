@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tablet Display — Host Control Center</title>
+  <title>OmniDisplay — Host Control Center</title>
   <style>
     :root {
-      --bg: #0b101b;
-      --card: #131b2e;
-      --card-border: #243049;
-      --text: #e2e8f0;
+      --bg: #060913;
+      --bg-glow: radial-gradient(circle at 12% 10%, rgba(59, 130, 246, 0.16), transparent 40%),
+                 radial-gradient(circle at 88% 15%, rgba(139, 92, 246, 0.14), transparent 42%);
+      --card: rgba(15, 23, 42, 0.86);
+      --card-border: rgba(148, 163, 184, 0.18);
+      --card-inner: rgba(9, 14, 28, 0.85);
+      --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #3b82f6;
-      --accent-hover: #2563eb;
+      --accent-2: #6366f1;
       --ok: #22c55e;
       --warn: #f59e0b;
       --err: #ef4444;
@@ -21,13 +24,15 @@
     body {
       margin: 0;
       padding: 24px;
+      min-height: 100vh;
       background: var(--bg);
+      background-image: var(--bg-glow);
       color: var(--text);
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
       line-height: 1.5;
     }
     .container {
-      max-width: 1120px;
+      max-width: 1240px;
       margin: 0 auto;
     }
     header {
@@ -36,83 +41,141 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      margin-bottom: 24px;
+      margin-bottom: 22px;
+      padding: 18px 22px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(59, 130, 246, 0.35);
     }
     h1 {
       margin: 0;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
     .subtitle {
-      margin: 4px 0 0 0;
+      margin: 2px 0 0 0;
       color: var(--muted);
-      font-size: 14px;
+      font-size: 13px;
+    }
+    .header-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
     }
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: var(--card);
+      background: var(--card-inner);
       border: 1px solid var(--card-border);
       border-radius: 999px;
-      padding: 8px 14px;
-      font-size: 13px;
+      padding: 7px 13px;
+      font-size: 12px;
       font-weight: 600;
     }
     .dot {
-      width: 10px;
-      height: 10px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
       background: var(--warn);
     }
-    .dot.ok { background: var(--ok); }
-    .grid {
+    .dot.ok {
+      background: var(--ok);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+    }
+
+    .bento-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 18px;
     }
     .card {
       background: var(--card);
       border: 1px solid var(--card-border);
-      border-radius: 14px;
+      border-radius: 18px;
       padding: 20px;
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
     }
     .card h2 {
-      margin: 0 0 12px 0;
+      margin: 0;
       font-size: 16px;
-      font-weight: 600;
+      font-weight: 700;
       color: #f8fafc;
     }
+    .chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
     .section-label {
-      font-size: 12px;
+      font-size: 11px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
       color: var(--muted);
       margin: 14px 0 6px 0;
-      font-weight: 600;
+      font-weight: 700;
     }
     .btn {
       appearance: none;
       border: 1px solid #334155;
       background: #1e293b;
       color: #f8fafc;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 13px;
+      border-radius: 9px;
+      padding: 8px 13px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
     }
     .btn:hover { background: #293548; }
+    .btn:active { transform: scale(0.97); }
     .btn-primary {
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
       border-color: #60a5fa;
     }
-    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:hover { filter: brightness(1.08); }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
     .btn.active {
-      background: var(--accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
       border-color: #60a5fa;
     }
     .btn-row {
@@ -126,9 +189,9 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      background: #0b101b;
-      border: 1px solid #243049;
-      border-radius: 8px;
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
       padding: 8px 12px;
       font-family: Consolas, monospace;
       font-size: 13px;
@@ -139,19 +202,23 @@
       align-items: center;
       gap: 14px;
       margin-top: 10px;
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px;
     }
     .qr-wrap img {
-      width: 112px;
-      height: 112px;
+      width: 108px;
+      height: 108px;
       border-radius: 8px;
       background: #fff;
       padding: 4px;
     }
     .device-item {
-      background: #0b101b;
-      border: 1px solid #243049;
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
       border-radius: 10px;
-      padding: 10px 12px;
+      padding: 9px 12px;
       margin-top: 8px;
       display: flex;
       align-items: center;
@@ -172,8 +239,8 @@
     .badge.err { background: rgba(239, 68, 68, 0.18); color: #f87171; }
     .notice {
       background: rgba(59, 130, 246, 0.1);
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      border-radius: 10px;
+      border: 1px solid rgba(59, 130, 246, 0.32);
+      border-radius: 12px;
       padding: 12px;
       font-size: 13px;
       color: #cbd5e1;
@@ -183,19 +250,20 @@
       background: rgba(34, 197, 94, 0.1);
       border-color: rgba(34, 197, 94, 0.35);
     }
-    select, input[type="range"] {
+    select, input[type="range"], input[type="text"] {
       width: 100%;
     }
-    select {
-      background: #0b101b;
+    select, input[type="text"] {
+      background: var(--card-inner);
       color: #f8fafc;
       border: 1px solid #334155;
-      border-radius: 8px;
+      border-radius: 9px;
       padding: 8px 10px;
       font-size: 13px;
+      outline: none;
     }
     .slider-row {
-      margin-top: 12px;
+      margin-top: 10px;
     }
     .slider-head {
       display: flex;
@@ -207,47 +275,80 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-top: 10px;
+      margin-top: 9px;
       font-size: 13px;
       cursor: pointer;
     }
     .muted { color: var(--muted); font-size: 12px; }
     code {
-      background: #0b101b;
+      background: var(--card-inner);
       padding: 2px 6px;
       border-radius: 5px;
       font-size: 12px;
+    }
+
+    /* Mini Preview Widget */
+    .preview-frame {
+      margin-top: 10px;
+      background: #02040a;
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      overflow: hidden;
+      min-height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-frame img {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* Quick Remote Input Widget */
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .input-inline {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
     }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <div>
-        <h1>Tablet Secondary Display</h1>
-        <p class="subtitle">Connect your Verizon 4G LTE tablet over USB (ADB) or Wi-Fi as a touch-enabled Windows monitor.</p>
+      <div class="brand">
+        <div class="logo">OD</div>
+        <div>
+          <h1>OmniDisplay Control Center</h1>
+          <p class="subtitle">Universal wireless &amp; USB secondary display for Android tablets, phones, iPads, and laptops.</p>
+        </div>
       </div>
-      <div class="pill">
-        <span class="dot" id="liveDot"></span>
-        <span id="liveStats">Loading...</span>
+      <div class="header-pills">
+        <div class="pill">
+          <span class="dot" id="liveDot"></span>
+          <span id="liveStats">Loading...</span>
+        </div>
+        <div class="pill" id="telemetryPill">Battery -- &bull; RAM --</div>
+        <a class="btn btn-primary" href="/client" target="_blank">Open Client View</a>
       </div>
     </header>
 
-    <div class="grid">
-      <!-- Card 1: Tablet Connection -->
+    <div class="bento-grid">
+      <!-- Widget 1: Connect Any Device -->
       <div class="card">
-        <h2>1. Connect Your Tablet</h2>
-
-        <div class="section-label">Option A — USB Cable (Lowest Latency)</div>
-        <div id="adbArea">
-          <p class="muted">Checking ADB status...</p>
+        <div class="card-head">
+          <h2>1. Connect Any Device</h2>
+          <span class="chip">Phone &bull; Tablet &bull; Laptop</span>
         </div>
-        <div class="btn-row">
-          <button class="btn btn-primary" id="adbConnectBtn" type="button">Connect &amp; Open on Tablet</button>
-        </div>
-        <div id="adbMsg" class="muted" style="margin-top:8px;"></div>
 
-        <div class="section-label" style="margin-top:18px;">Option B — Wi-Fi (Same Network)</div>
+        <div class="section-label">Wi-Fi / Browser (All Devices)</div>
         <div class="url-box">
           <span id="wifiUrl">Detecting LAN IP...</span>
           <button class="btn btn-sm" id="copyWifiBtn" type="button">Copy</button>
@@ -255,15 +356,28 @@
         <div class="qr-wrap">
           <img id="qrImg" src="/api/qr" alt="Wi-Fi QR Code" />
           <div class="muted">
-            Open Chrome/Browser on your Verizon tablet and visit the URL above, or scan the QR code.<br /><br />
-            <a href="/tablet" target="_blank" style="color:#60a5fa;">Preview tablet view in this browser</a>
+            Scan QR or open the URL on <strong>any Android tablet, iPhone, iPad, or secondary laptop</strong>.<br />
+            Supports touch, trackpad, desktop mouse &amp; keyboard widgets.
           </div>
         </div>
+
+        <div class="section-label">USB Cable via ADB (Android Phones &amp; Tablets)</div>
+        <div id="adbArea"><p class="muted">Checking ADB status...</p></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="adbConnectBtn" type="button">Connect &amp; Open on USB Device</button>
+        </div>
+        <div id="adbMsg" class="muted" style="margin-top:6px;"></div>
+
+        <div class="section-label">Active Connected Clients</div>
+        <div id="clientsList"><div class="muted">No devices connected yet.</div></div>
       </div>
 
-      <!-- Card 2: Monitor & Extended Display -->
+      <!-- Widget 2: Display & Virtual Monitor Studio -->
       <div class="card">
-        <h2>2. Display &amp; Extended Screen</h2>
+        <div class="card-head">
+          <h2>2. Display &amp; Virtual Monitor</h2>
+          <span class="chip" id="monitorCountChip">1 Display</span>
+        </div>
 
         <div class="section-label">Captured Monitor</div>
         <select id="monitorSelect"></select>
@@ -278,22 +392,34 @@
         <div id="extendedBox" class="notice"></div>
 
         <div class="btn-row" style="margin-top:12px;">
-          <button class="btn" id="winDisplayBtn" type="button">Open Windows Display Settings</button>
+          <button class="btn" id="winDisplayBtn" type="button">Windows Display Settings</button>
           <button class="btn btn-primary" id="installVddBtn" type="button">Install Virtual Display Driver</button>
         </div>
         <div id="vddOutput" class="muted" style="margin-top:8px; white-space:pre-wrap;"></div>
+
+        <div class="section-label" style="margin-top:16px;">Live Stream Preview Widget</div>
+        <div class="btn-row" style="margin-top:0;">
+          <button class="btn btn-sm" id="togglePreviewBtn" type="button">Enable Mini Preview</button>
+        </div>
+        <div class="preview-frame" id="previewFrame">
+          <span class="muted" id="previewPlaceholder">Mini preview paused to save CPU</span>
+          <img id="previewImg" alt="Live Stream Preview" style="display:none;" />
+        </div>
       </div>
 
-      <!-- Card 3: Stream & Input Tuning -->
+      <!-- Widget 3: Performance & Device Presets -->
       <div class="card">
-        <h2>3. Performance &amp; Touch Input</h2>
+        <div class="card-head">
+          <h2>3. Device Presets &amp; Controls</h2>
+          <span class="chip">Adaptive Stream</span>
+        </div>
 
-        <div class="section-label">Quick Presets</div>
+        <div class="section-label">Device-Optimized Presets</div>
         <div class="btn-row">
-          <button class="btn btn-sm preset-btn" data-fps="20" data-q="65" data-w="960" type="button">Old Tablet (960p)</button>
-          <button class="btn btn-sm preset-btn" data-fps="30" data-q="72" data-w="1280" type="button">Balanced (720p)</button>
-          <button class="btn btn-sm preset-btn" data-fps="20" data-q="85" data-w="0" type="button">Crisp Text (Native)</button>
-          <button class="btn btn-sm preset-btn" data-fps="45" data-q="65" data-w="1280" type="button">Smooth (45 FPS)</button>
+          <button class="btn btn-sm preset-btn" data-fps="20" data-q="65" data-w="960" type="button">Old Tablet / 4G</button>
+          <button class="btn btn-sm preset-btn" data-fps="25" data-q="70" data-w="1080" type="button">Mobile Phone</button>
+          <button class="btn btn-sm preset-btn" data-fps="30" data-q="72" data-w="1280" type="button">Tablet HD</button>
+          <button class="btn btn-sm preset-btn" data-fps="45" data-q="85" data-w="0" type="button">Laptop Crisp</button>
         </div>
 
         <div class="slider-row">
@@ -309,25 +435,47 @@
         <div class="slider-row">
           <div class="slider-head"><span>Max Stream Width</span><strong id="widthVal">1280px</strong></div>
           <select id="widthSelect">
-            <option value="960">960 px (Best for older 4G tablets)</option>
+            <option value="960">960 px (Best for older tablets / slow Wi-Fi)</option>
+            <option value="1080">1080 px (Mobile phones)</option>
             <option value="1280">1280 px (Balanced HD)</option>
             <option value="1600">1600 px (High detail)</option>
-            <option value="0">Native resolution</option>
+            <option value="0">Native resolution (Laptops)</option>
           </select>
         </div>
 
         <label class="toggle">
           <input id="touchToggle" type="checkbox" checked />
-          <span>Enable touch-to-mouse control from tablet</span>
+          <span>Allow remote mouse, trackpad &amp; keyboard input</span>
         </label>
         <label class="toggle">
           <input id="cursorToggle" type="checkbox" checked />
-          <span>Show laptop mouse cursor on tablet</span>
+          <span>Show laptop mouse cursor on client screen</span>
         </label>
         <label class="toggle">
           <input id="autoAdbToggle" type="checkbox" checked />
-          <span>Auto-bridge USB tablets via ADB</span>
+          <span>Auto-bridge USB Android devices via ADB</span>
         </label>
+        <label class="toggle">
+          <input id="clientCtrlToggle" type="checkbox" checked />
+          <span>Allow client widgets to switch displays &amp; presets</span>
+        </label>
+
+        <div class="section-label" style="margin-top:16px;">Quick Action &amp; Media Widget</div>
+        <div class="input-inline">
+          <input id="dashTextInput" type="text" placeholder="Send text to active window..." />
+          <button class="btn btn-primary btn-sm" id="dashSendTextBtn" type="button">Type</button>
+        </div>
+        <div class="quick-grid">
+          <button class="btn btn-sm quick-sc" data-combo="win_d" type="button">Desktop</button>
+          <button class="btn btn-sm quick-sc" data-combo="win_tab" type="button">Task View</button>
+          <button class="btn btn-sm quick-sc" data-combo="alt_tab" type="button">Alt+Tab</button>
+          <button class="btn btn-sm quick-sc" data-combo="vol_down" type="button">Vol -</button>
+          <button class="btn btn-sm quick-sc" data-combo="vol_mute" type="button">Mute</button>
+          <button class="btn btn-sm quick-sc" data-combo="vol_up" type="button">Vol +</button>
+          <button class="btn btn-sm quick-sc" data-combo="snap_left" type="button">Snap Left</button>
+          <button class="btn btn-sm quick-sc" data-combo="play_pause" type="button">Play/Pause</button>
+          <button class="btn btn-sm quick-sc" data-combo="snap_right" type="button">Snap Right</button>
+        </div>
       </div>
     </div>
   </div>
@@ -340,9 +488,14 @@
     const touchToggle = document.getElementById("touchToggle");
     const cursorToggle = document.getElementById("cursorToggle");
     const autoAdbToggle = document.getElementById("autoAdbToggle");
+    const clientCtrlToggle = document.getElementById("clientCtrlToggle");
     const adbMsg = document.getElementById("adbMsg");
     const vddOutput = document.getElementById("vddOutput");
-    let currentConfig = {};
+    const previewImg = document.getElementById("previewImg");
+    const previewPlaceholder = document.getElementById("previewPlaceholder");
+    const togglePreviewBtn = document.getElementById("togglePreviewBtn");
+    let previewEnabled = false;
+    let previewTimer = null;
 
     async function postJson(url, data) {
       const res = await fetch(url, {
@@ -358,6 +511,26 @@
       await refreshStatus();
     }
 
+    function renderClients(clients) {
+      const box = document.getElementById("clientsList");
+      if (!clients || clients.length === 0) {
+        box.innerHTML = `<div class="muted">No devices connected yet.</div>`;
+        return;
+      }
+      box.innerHTML = clients.map((c) => {
+        const typeLabel = (c.device_type || "device").toUpperCase();
+        return `
+          <div class="device-item">
+            <div>
+              <strong>${c.device_name || c.remote}</strong>
+              <div class="muted">${c.remote} ${c.screen_size ? "&bull; " + c.screen_size : ""} &bull; ${c.frames_sent} frames</div>
+            </div>
+            <span class="badge ok">${typeLabel}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderAdb(adb, usbUrl) {
       const el = document.getElementById("adbArea");
       if (!adb.adb_available) {
@@ -367,8 +540,7 @@
       if (!adb.devices || adb.devices.length === 0) {
         el.innerHTML = `
           <div class="muted">
-            No USB tablet detected yet.<br/>
-            On your Verizon tablet: <strong>Settings &rarr; About tablet &rarr; tap Build number 7 times</strong>, then enable <strong>Developer options &rarr; USB debugging</strong> and plug in the USB cable.
+            No USB Android device detected yet. Enable <strong>Developer options &rarr; USB debugging</strong> and plug in the cable.
           </div>
         `;
         return;
@@ -391,6 +563,7 @@
     }
 
     function renderMonitors(monitors, cfg, vdd, activeRect) {
+      document.getElementById("monitorCountChip").textContent = `${monitors.length} Display${monitors.length > 1 ? "s" : ""}`;
       const options = [
         `<option value="0">Auto (Prefer 2nd / Virtual Display)</option>`,
         ...monitors.map((m) => `<option value="${m.id}">${m.name} (${m.width}x${m.height})</option>`),
@@ -405,13 +578,13 @@
       const extBox = document.getElementById("extendedBox");
       if (monitors.length >= 2) {
         extBox.className = "notice ok";
-        extBox.innerHTML = `<strong>Extended Display Active!</strong> Windows sees ${monitors.length} monitors. Streaming <code>${activeRect.label}</code> (${activeRect.width}x${activeRect.height}). Drag any window onto your 2nd monitor!`;
+        extBox.innerHTML = `<strong>Extended Display Active!</strong> Streaming <code>${activeRect.label}</code> (${activeRect.width}x${activeRect.height}). Drag any window onto your 2nd monitor!`;
       } else if (vdd.installed) {
         extBox.className = "notice";
-        extBox.innerHTML = `<strong>Virtual Display Driver detected (${vdd.driver_name}), but only 1 display is active.</strong> Open Windows Display Settings and select <strong>Extend these displays</strong> (or press <code>Win + P</code> &rarr; Extend).`;
+        extBox.innerHTML = `<strong>Virtual Display Driver detected (${vdd.driver_name}).</strong> Open Windows Display Settings and select <strong>Extend these displays</strong>.`;
       } else {
         extBox.className = "notice";
-        extBox.innerHTML = `<strong>Single-Monitor Mode:</strong> Right now Windows only has 1 monitor, so the tablet mirrors your screen (or Half-Screen).<br/>To get a <strong>true Extended 2nd Display</strong> without an HDMI plug, click <strong>Install Virtual Display Driver</strong> below, then set Windows Display Settings to <strong>Extend</strong>.`;
+        extBox.innerHTML = `<strong>Single-Monitor Mode:</strong> Click <strong>Install Virtual Display Driver</strong> below, then set Windows Display Settings to <strong>Extend</strong> for an independent 2nd screen.`;
       }
     }
 
@@ -419,26 +592,28 @@
       try {
         const res = await fetch("/api/status");
         const data = await res.json();
-        currentConfig = data.config;
 
-        // Live header stats
         const s = data.stats;
         const totalClients = s.connected_ws_clients + s.connected_mjpeg_clients;
         const liveDot = document.getElementById("liveDot");
         const liveStats = document.getElementById("liveStats");
         liveDot.className = totalClients > 0 ? "dot ok" : "dot";
         liveStats.textContent = totalClients > 0
-          ? `${totalClients} Tablet Connected • ${s.actual_fps} FPS • ${s.kbps} KB/s • ${s.encode_ms} ms`
-          : `Waiting for tablet • ${data.active_rect.width}x${data.active_rect.height}`;
+          ? `${totalClients} Device${totalClients > 1 ? "s" : ""} • ${s.actual_fps} FPS • ${s.kbps} KB/s`
+          : `Ready • ${data.active_rect.width}x${data.active_rect.height}`;
 
-        // Network URL
-        const wifiUrlEl = document.getElementById("wifiUrl");
-        wifiUrlEl.textContent = data.network.primary_wifi_url || data.network.usb_url;
+        if (data.telemetry) {
+          const t = data.telemetry;
+          const batt = t.battery_percent !== null ? `${t.battery_percent}%${t.ac_plugged ? "⚡" : ""}` : "AC";
+          const ram = t.ram_percent !== null ? `${t.ram_percent}% (${t.ram_used_gb}/${t.ram_total_gb} GB)` : "--";
+          document.getElementById("telemetryPill").textContent = `Battery ${batt} • RAM ${ram}`;
+        }
 
+        document.getElementById("wifiUrl").textContent = data.network.primary_wifi_url || data.network.usb_url;
         renderAdb(data.adb, data.network.usb_url);
+        renderClients(s.clients);
         renderMonitors(data.monitors, data.config, data.virtual_driver, data.active_rect);
 
-        // Sync form controls
         fpsRange.value = data.config.target_fps;
         document.getElementById("fpsVal").textContent = data.config.target_fps;
         qualityRange.value = data.config.jpeg_quality;
@@ -448,29 +623,44 @@
         touchToggle.checked = Boolean(data.config.touch_enabled);
         cursorToggle.checked = Boolean(data.config.show_cursor);
         autoAdbToggle.checked = Boolean(data.config.auto_adb);
-
-        if (data.vdd_install && data.vdd_install.running) {
-          vddOutput.textContent = "Installing Virtual Display Driver via winget...";
-        }
+        clientCtrlToggle.checked = Boolean(data.config.allow_client_control);
       } catch (err) {
         console.error(err);
       }
     }
 
+    function refreshMiniPreview() {
+      if (!previewEnabled) return;
+      previewImg.src = `/api/preview.jpg?t=${Date.now()}`;
+    }
+
+    togglePreviewBtn.addEventListener("click", () => {
+      previewEnabled = !previewEnabled;
+      togglePreviewBtn.textContent = previewEnabled ? "Disable Mini Preview" : "Enable Mini Preview";
+      togglePreviewBtn.classList.toggle("active", previewEnabled);
+      if (previewEnabled) {
+        previewPlaceholder.style.display = "none";
+        previewImg.style.display = "block";
+        refreshMiniPreview();
+        previewTimer = setInterval(refreshMiniPreview, 900);
+      } else {
+        if (previewTimer) clearInterval(previewTimer);
+        previewImg.style.display = "none";
+        previewPlaceholder.style.display = "inline";
+      }
+    });
+
     monitorSelect.addEventListener("change", () => updateConfig({ monitor_index: Number(monitorSelect.value) }));
     widthSelect.addEventListener("change", () => updateConfig({ max_width: Number(widthSelect.value) }));
-    fpsRange.addEventListener("input", () => {
-      document.getElementById("fpsVal").textContent = fpsRange.value;
-    });
+    fpsRange.addEventListener("input", () => { document.getElementById("fpsVal").textContent = fpsRange.value; });
     fpsRange.addEventListener("change", () => updateConfig({ target_fps: Number(fpsRange.value) }));
-    qualityRange.addEventListener("input", () => {
-      document.getElementById("qualityVal").textContent = qualityRange.value;
-    });
+    qualityRange.addEventListener("input", () => { document.getElementById("qualityVal").textContent = qualityRange.value; });
     qualityRange.addEventListener("change", () => updateConfig({ jpeg_quality: Number(qualityRange.value) }));
 
     touchToggle.addEventListener("change", () => updateConfig({ touch_enabled: touchToggle.checked }));
     cursorToggle.addEventListener("change", () => updateConfig({ show_cursor: cursorToggle.checked }));
     autoAdbToggle.addEventListener("change", () => updateConfig({ auto_adb: autoAdbToggle.checked }));
+    clientCtrlToggle.addEventListener("change", () => updateConfig({ allow_client_control: clientCtrlToggle.checked }));
 
     document.querySelectorAll("[data-region]").forEach((btn) => {
       btn.addEventListener("click", () => updateConfig({ region_mode: btn.getAttribute("data-region") }));
@@ -500,17 +690,30 @@
       await refreshStatus();
     });
 
-    document.getElementById("winDisplayBtn").addEventListener("click", async () => {
-      await postJson("/api/display/settings", {});
-    });
+    document.getElementById("winDisplayBtn").addEventListener("click", () => postJson("/api/display/settings", {}));
 
     document.getElementById("installVddBtn").addEventListener("click", async () => {
-      vddOutput.textContent = "Running winget install VirtualDrivers.Virtual-Display-Driver (you may see a Windows UAC prompt)...";
+      vddOutput.textContent = "Running winget install VirtualDrivers.Virtual-Display-Driver...";
       const res = await postJson("/api/vdd/install", {});
       vddOutput.textContent = res.ok
-        ? "Virtual Display Driver installed! Click 'Open Windows Display Settings' and choose 'Extend these displays'."
-        : `Install result: ${res.output || "Failed. Try running 'winget install --id=VirtualDrivers.Virtual-Display-Driver -e' in an Admin terminal."}`;
+        ? "Virtual Display Driver installed! Open Windows Display Settings and select 'Extend these displays'."
+        : `Install result: ${res.output || "Run 'winget install --id=VirtualDrivers.Virtual-Display-Driver -e' in an Admin terminal."}`;
       await refreshStatus();
+    });
+
+    document.getElementById("dashSendTextBtn").addEventListener("click", async () => {
+      const inp = document.getElementById("dashTextInput");
+      if (inp.value) {
+        await postJson("/api/input", { action: "text", text: inp.value });
+        inp.value = "";
+      }
+    });
+
+    document.querySelectorAll(".quick-sc").forEach((btn) => {
+      btn.addEventListener("click", () => postJson("/api/input", {
+        action: "shortcut",
+        combo: btn.getAttribute("data-combo"),
+      }));
     });
 
     refreshStatus();

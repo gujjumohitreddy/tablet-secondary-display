@@ -1,9 +1,9 @@
 {
-  "name": "Tablet Secondary Display",
-  "short_name": "TabDisplay",
+  "name": "OmniDisplay — Universal Secondary Display",
+  "short_name": "OmniDisplay",
   "start_url": "/tablet",
   "display": "standalone",
-  "orientation": "landscape",
-  "background_color": "#05070b",
-  "theme_color": "#05070b"
+  "orientation": "any",
+  "background_color": "#05070d",
+  "theme_color": "#05070d"
 }

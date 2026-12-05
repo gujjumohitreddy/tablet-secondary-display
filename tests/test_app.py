@@ -20,8 +20,21 @@ from PIL import Image
 
 from app.adb_bridge import find_adb_executable, parse_adb_devices_output
 from app.config import AppConfig
-from app.display import CaptureRect, MonitorInfo, ScreenCapturer, compute_capture_rect, select_monitor
-from app.input_controller import INPUT, map_normalized_to_virtual_desktop
+from app.display import (
+    CaptureRect,
+    MonitorInfo,
+    ScreenCapturer,
+    compute_capture_rect,
+    get_system_telemetry,
+    select_monitor,
+)
+from app.input_controller import (
+    HOTKEY_COMBOS,
+    INPUT,
+    InputController,
+    map_normalized_to_virtual_desktop,
+    resolve_virtual_key,
+)
 from app.network import build_connection_urls, generate_qr_png_bytes
 from app.server import TabletDisplayApp
 
@@ -114,6 +127,27 @@ def test_encode_pil_frame_resizes_and_outputs_jpeg() -> None:
     assert jpeg_bytes[-2:] == b"\xff\xd9"
 
 
+def test_keyboard_and_telemetry_helpers() -> None:
+    assert resolve_virtual_key("a") == ord("A")
+    assert resolve_virtual_key("Enter") == 0x0D
+    assert resolve_virtual_key("F5") == 0x74
+    assert resolve_virtual_key("VolumeMute") == 0xAD
+    assert "copy" in HOTKEY_COMBOS and "play_pause" in HOTKEY_COMBOS
+
+    ctrl = InputController()
+    captured_inputs: list[int] = []
+    ctrl._send_inputs = lambda inputs: captured_inputs.append(len(inputs))  # type: ignore[method-assign]
+    ctrl.handle_event({"action": "rel_move", "dx": 15, "dy": -10}, None)
+    ctrl.handle_event({"action": "here_click", "button": "right"}, None)
+    ctrl.handle_event({"action": "key", "key": "c", "modifiers": ["ctrl"]}, None)
+    ctrl.handle_event({"action": "shortcut", "combo": "win_d"}, None)
+    assert captured_inputs == [1, 2, 4, 4]
+
+    tele = get_system_telemetry()
+    assert "ram_percent" in tele
+    assert "battery_percent" in tele
+
+
 def test_server_http_and_websocket_stream() -> None:
     async def _run() -> None:
         cfg = AppConfig(port=0, target_fps=15, max_width=640, auto_adb=False)
@@ -123,11 +157,21 @@ def test_server_http_and_websocket_stream() -> None:
         async with TestClient(TestServer(web_app)) as client:
             resp = await client.get("/")
             assert resp.status == 200
-            assert "Tablet Secondary Display" in await resp.text()
+            assert "OmniDisplay Control Center" in await resp.text()
 
             resp_tab = await client.get("/tablet")
             assert resp_tab.status == 200
             assert "screenCanvas" in await resp_tab.text()
+
+            resp_client = await client.get("/client")
+            assert resp_client.status == 200
+
+            resp_display = await client.get("/display")
+            assert resp_display.status == 200
+
+            resp_preview = await client.get("/api/preview.jpg")
+            assert resp_preview.status == 200
+            assert (await resp_preview.read())[:2] == b"\xff\xd8"
 
             resp_manifest = await client.get("/manifest.json")
             assert resp_manifest.status == 200
@@ -161,16 +205,29 @@ def test_server_http_and_websocket_stream() -> None:
                 assert frame_msg.data[:2] == b"\xff\xd8"
                 assert frame_msg.data[-2:] == b"\xff\xd9"
 
+                await ws.send_str(
+                    json.dumps(
+                        {
+                            "type": "hello_client",
+                            "device_type": "mobile",
+                            "device_name": "Pixel Phone",
+                            "screen_size": "412x915",
+                        }
+                    )
+                )
+                await ws.send_str(json.dumps({"type": "config", "config": {"jpeg_quality": 68}}))
                 await ws.send_str(json.dumps({"type": "ack"}))
                 await ws.send_str(json.dumps({"type": "ping", "t": 12345}))
                 # Drain frames until pong arrives
                 got_pong = False
-                for _ in range(10):
+                for _ in range(15):
                     msg = await ws.receive(timeout=3.0)
                     if msg.type == WSMsgType.TEXT:
                         payload = json.loads(msg.data)
                         if payload.get("type") == "pong":
                             assert payload["t"] == 12345
+                            assert "telemetry" in payload
+                            assert payload["config"]["jpeg_quality"] == 68
                             got_pong = True
                             break
                 assert got_pong

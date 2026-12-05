@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#05070b" />
+  <meta name="theme-color" content="#05070d" />
   <link rel="manifest" href="/manifest.json" />
-  <title>Tablet Secondary Display</title>
+  <title>OmniDisplay — Universal Client</title>
   <style>
     * {
       box-sizing: border-box;
@@ -19,7 +19,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #05070b;
+      background: #05070d;
       color: #e2e8f0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       user-select: none;
@@ -36,7 +36,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #000000;
+      background: radial-gradient(circle at center, #0c1322 0%, #030509 100%);
       overflow: hidden;
     }
     #screenCanvas {
@@ -52,71 +52,63 @@
       object-fit: contain;
       touch-action: none;
     }
+
+    /* Waiting / Connecting Card */
     #waitingBanner {
       position: fixed;
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      border-radius: 14px;
-      padding: 18px 24px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 18px;
+      padding: 22px 26px;
       text-align: center;
-      max-width: 340px;
-      z-index: 20;
+      width: 88%;
+      max-width: 360px;
+      z-index: 25;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
     }
     #waitingBanner h2 {
-      margin: 0 0 6px 0;
-      font-size: 16px;
+      margin: 0 0 8px 0;
+      font-size: 17px;
       color: #f8fafc;
     }
     #waitingBanner p {
       margin: 0;
       font-size: 13px;
       color: #94a3b8;
-      line-height: 1.4;
+      line-height: 1.45;
     }
+
+    /* Top Floating Glass Dock */
     #toolbar {
       position: fixed;
       top: 10px;
       right: 10px;
-      z-index: 50;
+      z-index: 60;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      background: rgba(15, 23, 42, 0.88);
+      max-width: calc(100% - 20px);
+      background: rgba(12, 19, 34, 0.84);
       border: 1px solid rgba(148, 163, 184, 0.28);
       border-radius: 999px;
-      padding: 5px 8px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      padding: 4px 7px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
       transition: opacity 0.25s ease;
     }
     #toolbar.dimmed {
-      opacity: 0.35;
-    }
-    .tb-btn {
-      appearance: none;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: rgba(30, 41, 59, 0.9);
-      color: #e2e8f0;
-      border-radius: 999px;
-      padding: 6px 11px;
-      font-size: 12px;
-      font-weight: 600;
-      margin: 2px;
-      cursor: pointer;
-    }
-    .tb-btn.active {
-      background: #2563eb;
-      border-color: #60a5fa;
-      color: #ffffff;
+      opacity: 0.42;
     }
     .status-pill {
       display: inline-flex;
       align-items: center;
       font-size: 12px;
-      padding: 0 8px;
-      color: #cbd5e1;
+      font-weight: 600;
+      padding: 4px 8px;
+      color: #f1f5f9;
+      cursor: pointer;
     }
     .dot {
       width: 8px;
@@ -126,8 +118,18 @@
       margin-right: 6px;
       display: inline-block;
     }
-    .dot.ok { background: #22c55e; }
+    .dot.ok { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
     .dot.err { background: #ef4444; }
+    .dev-tag {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: rgba(59, 130, 246, 0.22);
+      color: #93c5fd;
+      border-radius: 999px;
+      padding: 2px 6px;
+      margin-left: 6px;
+    }
     #toolbarControls {
       display: none;
       align-items: center;
@@ -136,42 +138,269 @@
     #toolbar.expanded #toolbarControls {
       display: inline-flex;
     }
-    #keyBar {
+
+    .tb-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(30, 41, 59, 0.92);
+      color: #e2e8f0;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      margin: 2px;
+      cursor: pointer;
+    }
+    .tb-btn:active {
+      transform: scale(0.96);
+    }
+    .tb-btn.active {
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    .tb-btn.warn-active {
+      background: #b45309;
+      border-color: #fbbf24;
+      color: #ffffff;
+    }
+
+    /* Widget Hub Panel */
+    .glass-panel {
       position: fixed;
-      bottom: 12px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 92%;
-      max-width: 680px;
-      background: rgba(15, 23, 42, 0.95);
-      border: 1px solid rgba(148, 163, 184, 0.32);
-      border-radius: 14px;
-      padding: 10px;
-      z-index: 60;
+      background: rgba(12, 19, 34, 0.93);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 16px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.68);
+      z-index: 55;
       display: none;
     }
-    #keyBar.open {
+    .glass-panel.open {
       display: block;
     }
-    .key-row {
+    #widgetHub {
+      top: 56px;
+      right: 10px;
+      width: 320px;
+      max-width: calc(100% - 20px);
+      max-height: calc(100% - 80px);
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .panel-head {
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .widget-box {
+      background: rgba(20, 30, 52, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .widget-box:last-child {
+      margin-bottom: 0;
+    }
+    .widget-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .stat-grid {
+      display: flex;
+      flex-wrap: wrap;
+      margin: -3px;
+    }
+    .stat-tile {
+      flex: 1 1 44%;
+      background: rgba(10, 15, 28, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin: 3px;
+    }
+    .stat-k {
+      font-size: 10px;
+      color: #94a3b8;
+    }
+    .stat-v {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    select.mini-select {
+      width: 100%;
+      background: #0b1220;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    /* Floating Precision Mouse / Trackpad Widget */
+    #mouseWidget {
+      bottom: 12px;
+      right: 12px;
+      width: 310px;
+      max-width: calc(100% - 24px);
+      padding: 10px;
+    }
+    .pad-row {
+      display: flex;
+      align-items: stretch;
       margin-bottom: 8px;
     }
-    .key-row:last-child {
+    #touchpadSurface {
+      flex: 1;
+      height: 150px;
+      background: linear-gradient(160deg, rgba(30, 41, 59, 0.75), rgba(15, 23, 42, 0.95));
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      font-size: 12px;
+      touch-action: none;
+      margin-right: 6px;
+      text-align: center;
+      padding: 8px;
+    }
+    #scrollStrip {
+      width: 44px;
+      height: 150px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 2px;
+      touch-action: none;
+      font-size: 10px;
+      color: #94a3b8;
+    }
+    .mouse-btns {
+      display: flex;
+      align-items: center;
+    }
+    .m-btn {
+      flex: 1;
+      appearance: none;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 4px;
+      font-size: 11px;
+      font-weight: 700;
+      margin: 0 2px;
+      cursor: pointer;
+    }
+    .m-btn:active {
+      background: #2563eb;
+      color: #fff;
+    }
+    .m-btn.active {
+      background: #b45309;
+      border-color: #fbbf24;
+      color: #fff;
+    }
+
+    /* Full Interactive Keyboard & Shortcut Widget */
+    #keyboardWidget {
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 96%;
+      max-width: 780px;
+      padding: 10px;
+      max-height: 62%;
+      overflow-y: auto;
+    }
+    .flex-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .flex-row:last-child {
       margin-bottom: 0;
     }
     #textInput {
       flex: 1;
-      background: #0f172a;
+      min-width: 140px;
+      background: #0b1220;
       color: #f8fafc;
       border: 1px solid #334155;
       border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 14px;
-      margin-right: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      margin-right: 6px;
       outline: none;
     }
+    .kb-grid {
+      margin-top: 6px;
+    }
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+    .kb-key {
+      flex: 1;
+      min-width: 24px;
+      max-width: 58px;
+      height: 34px;
+      margin: 0 2px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: #1a2438;
+      color: #f1f5f9;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .kb-key:active {
+      background: #2563eb;
+      border-color: #60a5fa;
+    }
+    .kb-key.wide {
+      flex: 1.5;
+      max-width: 92px;
+      font-size: 11px;
+      background: #22304a;
+    }
+    .kb-key.space {
+      flex: 4;
+      max-width: 240px;
+    }
+    .kb-key.armed {
+      background: #2563eb;
+      border-color: #93c5fd;
+      color: #fff;
+    }
+
     .ripple {
       position: fixed;
       width: 28px;
@@ -194,44 +423,144 @@
 <body>
   <div id="stage">
     <canvas id="screenCanvas"></canvas>
-    <img id="mjpegImg" alt="Laptop Display Stream" />
+    <img id="mjpegImg" alt="Host Display Stream" />
   </div>
 
   <div id="waitingBanner">
-    <h2 id="waitTitle">Connecting to Laptop...</h2>
-    <p id="waitSub">Make sure the Tablet Display host app is running on your laptop.</p>
+    <h2 id="waitTitle">Connecting to Host Display...</h2>
+    <p id="waitSub">Works on phones, tablets, and laptops over USB (ADB) or Wi-Fi.</p>
   </div>
 
+  <!-- Top Floating Control Pill -->
   <div id="toolbar" class="dimmed">
-    <span class="status-pill" id="toggleMenuBtn" style="cursor:pointer;">
+    <span class="status-pill" id="toggleMenuBtn">
       <span class="dot" id="connDot"></span>
       <span id="statusText">Connecting</span>
+      <span class="dev-tag" id="deviceBadge">Device</span>
     </span>
     <div id="toolbarControls">
-      <button class="tb-btn" id="fsBtn" type="button">Fullscreen</button>
+      <button class="tb-btn" id="hubBtn" type="button">Widgets</button>
+      <button class="tb-btn" id="mousePadBtn" type="button">Mouse Pad</button>
+      <button class="tb-btn" id="keysBtn" type="button">Keyboard</button>
       <button class="tb-btn active" id="modeBtn" type="button">Mode: Touch</button>
-      <button class="tb-btn" id="fitBtn" type="button">Fit: Contain</button>
-      <button class="tb-btn" id="streamBtn" type="button">Stream: WS</button>
-      <button class="tb-btn" id="keysBtn" type="button">Keys</button>
+      <button class="tb-btn" id="fsBtn" type="button">Fullscreen</button>
     </div>
   </div>
 
-  <div id="keyBar">
-    <div class="key-row">
-      <input id="textInput" type="text" placeholder="Type text to send to laptop..." autocomplete="off" />
-      <button class="tb-btn active" id="sendTextBtn" type="button">Send</button>
-      <button class="tb-btn" id="closeKeysBtn" type="button">Close</button>
+  <!-- Widget Hub Drawer -->
+  <div id="widgetHub" class="glass-panel">
+    <div class="panel-head">
+      <span class="panel-title">Control Widgets</span>
+      <button class="tb-btn" id="closeHubBtn" type="button">Close</button>
     </div>
-    <div class="key-row" style="flex-wrap:wrap;">
-      <button class="tb-btn" data-key="Escape" type="button">Esc</button>
-      <button class="tb-btn" data-key="Backspace" type="button">Backspace</button>
-      <button class="tb-btn" data-key="Tab" type="button">Tab</button>
-      <button class="tb-btn" data-key="Enter" type="button">Enter</button>
-      <button class="tb-btn" data-key="ArrowUp" type="button">Up</button>
-      <button class="tb-btn" data-key="ArrowDown" type="button">Down</button>
+
+    <div class="widget-box">
+      <div class="widget-label">Live Telemetry</div>
+      <div class="stat-grid">
+        <div class="stat-tile"><div class="stat-k">Stream</div><div class="stat-v" id="wFps">-- FPS</div></div>
+        <div class="stat-tile"><div class="stat-k">Bandwidth</div><div class="stat-v" id="wKbps">-- KB/s</div></div>
+        <div class="stat-tile"><div class="stat-k">Host Battery</div><div class="stat-v" id="wBatt">--</div></div>
+        <div class="stat-tile"><div class="stat-k">Host RAM</div><div class="stat-v" id="wRam">--</div></div>
+      </div>
+    </div>
+
+    <div class="widget-box">
+      <div class="widget-label">Display &amp; Region Switcher</div>
+      <select id="wMonitorSelect" class="mini-select">
+        <option value="0">Auto (Prefer 2nd Display)</option>
+      </select>
+      <div class="flex-row">
+        <button class="tb-btn" data-region="full" type="button">Full</button>
+        <button class="tb-btn" data-region="left_half" type="button">Left Half</button>
+        <button class="tb-btn" data-region="right_half" type="button">Right Half</button>
+      </div>
+    </div>
+
+    <div class="widget-box">
+      <div class="widget-label">Screen Fit &amp; Engine</div>
+      <div class="flex-row">
+        <button class="tb-btn active" id="fitBtn" type="button">Fit: Contain</button>
+        <button class="tb-btn" id="streamBtn" type="button">Stream: WS</button>
+      </div>
+      <div class="widget-label" style="margin-top:6px;">Quality Presets</div>
+      <div class="flex-row">
+        <button class="tb-btn preset-btn" data-fps="20" data-q="65" data-w="960" type="button">Phone / Old Tab</button>
+        <button class="tb-btn preset-btn" data-fps="30" data-q="72" data-w="1280" type="button">Balanced HD</button>
+        <button class="tb-btn preset-btn" data-fps="30" data-q="85" data-w="0" type="button">Laptop Crisp</button>
+      </div>
+    </div>
+
+    <div class="widget-box">
+      <div class="widget-label">Quick Actions &amp; Media</div>
+      <div class="flex-row">
+        <button class="tb-btn" data-shortcut="win_d" type="button">Desktop</button>
+        <button class="tb-btn" data-shortcut="win_tab" type="button">Task View</button>
+        <button class="tb-btn" data-shortcut="snap_left" type="button">Snap L</button>
+        <button class="tb-btn" data-shortcut="snap_right" type="button">Snap R</button>
+        <button class="tb-btn" data-shortcut="vol_down" type="button">Vol -</button>
+        <button class="tb-btn" data-shortcut="vol_mute" type="button">Mute</button>
+        <button class="tb-btn" data-shortcut="vol_up" type="button">Vol +</button>
+        <button class="tb-btn" data-shortcut="play_pause" type="button">Play/Pause</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Precision Mouse / Trackpad Widget -->
+  <div id="mouseWidget" class="glass-panel">
+    <div class="panel-head">
+      <span class="panel-title">Mouse &amp; Trackpad</span>
+      <div>
+        <button class="tb-btn" id="sensBtn" type="button">Speed: 1.6x</button>
+        <button class="tb-btn" id="closeMouseBtn" type="button">Close</button>
+      </div>
+    </div>
+    <div class="pad-row">
+      <div id="touchpadSurface">
+        <strong>Trackpad</strong>
+        <span>Slide to move cursor &bull; Tap to click</span>
+      </div>
+      <div id="scrollStrip">
+        <span>&#9650;</span>
+        <span>SCROLL</span>
+        <span>&#9660;</span>
+      </div>
+    </div>
+    <div class="mouse-btns">
+      <button class="m-btn" id="mLeftBtn" type="button">Left Click</button>
+      <button class="m-btn" id="mMidBtn" type="button">Middle</button>
+      <button class="m-btn" id="mRightBtn" type="button">Right Click</button>
+      <button class="m-btn" id="mDragBtn" type="button">Drag Lock</button>
+    </div>
+  </div>
+
+  <!-- Interactive Keyboard & Hotkey Widget -->
+  <div id="keyboardWidget" class="glass-panel">
+    <div class="panel-head">
+      <span class="panel-title">Keyboard &amp; Shortcuts</span>
+      <div>
+        <button class="tb-btn" id="physKbBtn" type="button">Capture Keys: Off</button>
+        <button class="tb-btn" id="fnToggleBtn" type="button">F1-F12</button>
+        <button class="tb-btn" id="closeKeysBtn" type="button">Close</button>
+      </div>
+    </div>
+
+    <div class="flex-row">
+      <input id="textInput" type="text" placeholder="Type text or use on-screen keys below..." autocomplete="off" />
+      <button class="tb-btn active" id="sendTextBtn" type="button">Send</button>
+    </div>
+
+    <div class="flex-row">
+      <button class="tb-btn" data-shortcut="copy" type="button">Copy</button>
+      <button class="tb-btn" data-shortcut="paste" type="button">Paste</button>
+      <button class="tb-btn" data-shortcut="undo" type="button">Undo</button>
       <button class="tb-btn" data-shortcut="alt_tab" type="button">Alt+Tab</button>
       <button class="tb-btn" data-shortcut="win_d" type="button">Win+D</button>
+      <button class="tb-btn" data-shortcut="win_e" type="button">Files</button>
+      <button class="tb-btn" data-shortcut="close_tab" type="button">Ctrl+W</button>
     </div>
+
+    <div id="fnRow" class="kb-row" style="display:none; flex-wrap:wrap;"></div>
+    <div id="qwertyGrid" class="kb-grid"></div>
   </div>
 
   <script>
@@ -246,26 +575,64 @@
       var toggleMenuBtn = document.getElementById("toggleMenuBtn");
       var connDot = document.getElementById("connDot");
       var statusText = document.getElementById("statusText");
-      var fsBtn = document.getElementById("fsBtn");
-      var modeBtn = document.getElementById("modeBtn");
-      var fitBtn = document.getElementById("fitBtn");
-      var streamBtn = document.getElementById("streamBtn");
+      var deviceBadge = document.getElementById("deviceBadge");
+
+      var hubBtn = document.getElementById("hubBtn");
+      var widgetHub = document.getElementById("widgetHub");
+      var closeHubBtn = document.getElementById("closeHubBtn");
+
+      var mousePadBtn = document.getElementById("mousePadBtn");
+      var mouseWidget = document.getElementById("mouseWidget");
+      var closeMouseBtn = document.getElementById("closeMouseBtn");
+      var sensBtn = document.getElementById("sensBtn");
+      var touchpadSurface = document.getElementById("touchpadSurface");
+      var scrollStrip = document.getElementById("scrollStrip");
+      var mLeftBtn = document.getElementById("mLeftBtn");
+      var mMidBtn = document.getElementById("mMidBtn");
+      var mRightBtn = document.getElementById("mRightBtn");
+      var mDragBtn = document.getElementById("mDragBtn");
+
       var keysBtn = document.getElementById("keysBtn");
-      var keyBar = document.getElementById("keyBar");
+      var keyboardWidget = document.getElementById("keyboardWidget");
+      var closeKeysBtn = document.getElementById("closeKeysBtn");
+      var physKbBtn = document.getElementById("physKbBtn");
+      var fnToggleBtn = document.getElementById("fnToggleBtn");
+      var fnRow = document.getElementById("fnRow");
+      var qwertyGrid = document.getElementById("qwertyGrid");
       var textInput = document.getElementById("textInput");
       var sendTextBtn = document.getElementById("sendTextBtn");
-      var closeKeysBtn = document.getElementById("closeKeysBtn");
+
+      var modeBtn = document.getElementById("modeBtn");
+      var fsBtn = document.getElementById("fsBtn");
+      var fitBtn = document.getElementById("fitBtn");
+      var streamBtn = document.getElementById("streamBtn");
+      var wMonitorSelect = document.getElementById("wMonitorSelect");
+
+      // Detect device form factor automatically
+      function detectDeviceType() {
+        var ua = (navigator.userAgent || "").toLowerCase();
+        var minDim = Math.min(window.innerWidth, window.innerHeight);
+        var hasTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+        if (!hasTouch && minDim >= 680) return "laptop";
+        if (ua.indexOf("mobile") !== -1 || minDim < 560) return "mobile";
+        if (hasTouch) return "tablet";
+        return "laptop";
+      }
+
+      var deviceType = detectDeviceType();
+      deviceBadge.textContent = deviceType === "mobile" ? "Phone" : deviceType === "tablet" ? "Tablet" : "Laptop";
 
       var ws = null;
       var reconnectTimer = null;
       var pingTimer = null;
       var dimTimer = null;
-      var wakeLock = null;
 
       var streamMode = "ws"; // ws | mjpeg
-      var inputModes = ["touch", "scroll", "view"];
-      var inputModeIdx = 0;
-      var fitMode = "contain"; // contain | cover
+      var inputModes = ["touch", "mouse", "scroll", "view"];
+      // Default to direct desktop mouse on laptops, touch on phones/tablets
+      var inputModeIdx = deviceType === "laptop" ? 1 : 0;
+      var fitMode = "contain"; // contain | cover | stretch
+      var capturePhysicalKeys = deviceType === "laptop";
 
       var lastImageWidth = 1280;
       var lastImageHeight = 720;
@@ -273,6 +640,25 @@
       var decodingFrame = false;
       var framesThisSecond = 0;
       var currentFps = 0;
+
+      var padSensitivityList = [1.0, 1.6, 2.4];
+      var padSensIdx = 1;
+      var dragLocked = false;
+      var armedModifiers = { ctrl: false, alt: false, shift: false, win: false };
+
+      function updateModeButton() {
+        var m = inputModes[inputModeIdx];
+        var label = m === "touch" ? "Touch" : m === "mouse" ? "Mouse" : m === "scroll" ? "Scroll" : "View";
+        modeBtn.textContent = "Mode: " + label;
+        modeBtn.className = "tb-btn" + (m !== "view" ? " active" : "");
+      }
+      updateModeButton();
+
+      function updatePhysKbButton() {
+        physKbBtn.textContent = "Capture Keys: " + (capturePhysicalKeys ? "On" : "Off");
+        physKbBtn.className = "tb-btn" + (capturePhysicalKeys ? " active" : "");
+      }
+      updatePhysKbButton();
 
       function resizeCanvas() {
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -312,6 +698,9 @@
       }
 
       function computeDrawRect(imgW, imgH, canvasW, canvasH) {
+        if (fitMode === "stretch") {
+          return { x: 0, y: 0, w: canvasW, h: canvasH };
+        }
         var imgRatio = imgW / Math.max(1, imgH);
         var canRatio = canvasW / Math.max(1, canvasH);
         var w, h, x, y;
@@ -342,7 +731,7 @@
         lastImageHeight = img.naturalHeight || img.height || 720;
         var rect = computeDrawRect(lastImageWidth, lastImageHeight, canvas.width, canvas.height);
         drawnRect = rect;
-        ctx.fillStyle = "#000000";
+        ctx.fillStyle = "#030509";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
         framesThisSecond += 1;
@@ -377,6 +766,31 @@
         img.src = url;
       }
 
+      function updateTelemetryUI(data) {
+        document.getElementById("wFps").textContent = (data.fps !== undefined ? data.fps : currentFps) + " FPS";
+        document.getElementById("wKbps").textContent = (data.kbps !== undefined ? data.kbps : "--") + " KB/s";
+        if (data.telemetry) {
+          var t = data.telemetry;
+          document.getElementById("wBatt").textContent =
+            t.battery_percent !== null ? (t.battery_percent + "%" + (t.ac_plugged ? " ⚡" : "")) : "AC";
+          document.getElementById("wRam").textContent =
+            t.ram_percent !== null ? (t.ram_percent + "%") : "--";
+        }
+      }
+
+      function populateMonitors(monitors, cfg) {
+        if (!monitors || !monitors.length) return;
+        var html = '<option value="0">Auto (Prefer 2nd Display)</option>';
+        for (var i = 0; i < monitors.length; i++) {
+          var m = monitors[i];
+          html += '<option value="' + m.id + '">' + m.name + ' (' + m.width + 'x' + m.height + ')</option>';
+        }
+        wMonitorSelect.innerHTML = html;
+        if (cfg && cfg.monitor_index !== undefined) {
+          wMonitorSelect.value = String(cfg.monitor_index);
+        }
+      }
+
       function connectWebSocket() {
         if (reconnectTimer) {
           clearTimeout(reconnectTimer);
@@ -404,16 +818,30 @@
         ws.onopen = function () {
           setStatus("ok", "Connected");
           waitingBanner.style.display = "none";
+          sendJson({
+            type: "hello_client",
+            device_type: deviceType,
+            device_name: navigator.platform || deviceType,
+            screen_size: window.innerWidth + "x" + window.innerHeight
+          });
           if (pingTimer) clearInterval(pingTimer);
           pingTimer = setInterval(function () {
             if (ws && ws.readyState === 1) {
               ws.send(JSON.stringify({ type: "ping", t: Date.now() }));
             }
-          }, 3000);
+          }, 2500);
         };
 
         ws.onmessage = function (evt) {
           if (typeof evt.data === "string") {
+            try {
+              var msg = JSON.parse(evt.data);
+              if (msg.type === "hello") {
+                populateMonitors(msg.monitors, msg.config);
+              } else if (msg.type === "pong") {
+                updateTelemetryUI(msg);
+              }
+            } catch (e) {}
             return;
           }
           if (streamMode === "ws") {
@@ -423,7 +851,7 @@
 
         ws.onclose = function () {
           setStatus("err", "Disconnected");
-          waitTitle.textContent = "Reconnecting to Laptop...";
+          waitTitle.textContent = "Reconnecting to Host...";
           waitSub.textContent = "Check USB cable or Wi-Fi connection.";
           if (streamMode === "ws") {
             waitingBanner.style.display = "block";
@@ -448,13 +876,44 @@
         }, 1500);
       }
 
-      function sendControl(payload) {
+      function sendJson(payload) {
         if (ws && ws.readyState === 1) {
           ws.send(JSON.stringify(payload));
         }
       }
 
-      // Fullscreen + WakeLock
+      function sendControl(payload) {
+        sendJson(payload);
+      }
+
+      // Panel toggles
+      hubBtn.addEventListener("click", function () {
+        widgetHub.classList.toggle("open");
+        hubBtn.className = "tb-btn" + (widgetHub.classList.contains("open") ? " active" : "");
+      });
+      closeHubBtn.addEventListener("click", function () {
+        widgetHub.classList.remove("open");
+        hubBtn.className = "tb-btn";
+      });
+
+      mousePadBtn.addEventListener("click", function () {
+        mouseWidget.classList.toggle("open");
+        mousePadBtn.className = "tb-btn" + (mouseWidget.classList.contains("open") ? " active" : "");
+      });
+      closeMouseBtn.addEventListener("click", function () {
+        mouseWidget.classList.remove("open");
+        mousePadBtn.className = "tb-btn";
+      });
+
+      keysBtn.addEventListener("click", function () {
+        keyboardWidget.classList.toggle("open");
+        keysBtn.className = "tb-btn" + (keyboardWidget.classList.contains("open") ? " active" : "");
+      });
+      closeKeysBtn.addEventListener("click", function () {
+        keyboardWidget.classList.remove("open");
+        keysBtn.className = "tb-btn";
+      });
+
       fsBtn.addEventListener("click", function () {
         var el = document.documentElement;
         var isFs = document.fullscreenElement || document.webkitFullscreenElement;
@@ -465,9 +924,7 @@
           }
           if (navigator.wakeLock && navigator.wakeLock.request) {
             try {
-              navigator.wakeLock.request("screen").then(function (lock) {
-                wakeLock = lock;
-              }).catch(function () {});
+              navigator.wakeLock.request("screen").catch(function () {});
             } catch (e) {}
           }
           fsBtn.textContent = "Exit Full";
@@ -482,16 +939,14 @@
 
       modeBtn.addEventListener("click", function () {
         inputModeIdx = (inputModeIdx + 1) % inputModes.length;
-        var m = inputModes[inputModeIdx];
-        var label = m === "touch" ? "Touch" : m === "scroll" ? "Scroll" : "View";
-        modeBtn.textContent = "Mode: " + label;
-        modeBtn.className = "tb-btn" + (m !== "view" ? " active" : "");
+        updateModeButton();
       });
 
       fitBtn.addEventListener("click", function () {
-        fitMode = fitMode === "contain" ? "cover" : "contain";
-        fitBtn.textContent = "Fit: " + (fitMode === "contain" ? "Contain" : "Cover");
-        mjpegImg.style.objectFit = fitMode;
+        fitMode = fitMode === "contain" ? "cover" : fitMode === "cover" ? "stretch" : "contain";
+        var lbl = fitMode === "contain" ? "Contain" : fitMode === "cover" ? "Cover" : "Stretch";
+        fitBtn.textContent = "Fit: " + lbl;
+        mjpegImg.style.objectFit = fitMode === "stretch" ? "fill" : fitMode;
       });
 
       streamBtn.addEventListener("click", function () {
@@ -511,15 +966,216 @@
         }
       });
 
-      keysBtn.addEventListener("click", function () {
-        keyBar.classList.toggle("open");
-        if (keyBar.classList.contains("open")) {
-          textInput.focus();
-        }
+      wMonitorSelect.addEventListener("change", function () {
+        sendJson({ type: "config", config: { monitor_index: Number(wMonitorSelect.value) } });
       });
 
-      closeKeysBtn.addEventListener("click", function () {
-        keyBar.classList.remove("open");
+      var regionBtns = document.querySelectorAll("[data-region]");
+      for (var ri = 0; ri < regionBtns.length; ri++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            sendJson({ type: "config", config: { region_mode: btn.getAttribute("data-region") } });
+          });
+        })(regionBtns[ri]);
+      }
+
+      var presetBtns = document.querySelectorAll(".preset-btn");
+      for (var pi = 0; pi < presetBtns.length; pi++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            sendJson({
+              type: "config",
+              config: {
+                target_fps: Number(btn.getAttribute("data-fps")),
+                jpeg_quality: Number(btn.getAttribute("data-q")),
+                max_width: Number(btn.getAttribute("data-w"))
+              }
+            });
+          });
+        })(presetBtns[pi]);
+      }
+
+      var shortcutBtns = document.querySelectorAll("[data-shortcut]");
+      for (var si = 0; si < shortcutBtns.length; si++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            sendControl({ type: "touch", action: "shortcut", combo: btn.getAttribute("data-shortcut") });
+          });
+        })(shortcutBtns[si]);
+      }
+
+      // Precision Trackpad Widget logic
+      sensBtn.addEventListener("click", function () {
+        padSensIdx = (padSensIdx + 1) % padSensitivityList.length;
+        sensBtn.textContent = "Speed: " + padSensitivityList[padSensIdx] + "x";
+      });
+
+      var padState = null;
+      var padMoveLastSent = 0;
+      function padStart(x, y) {
+        padState = { startX: x, startY: y, lastX: x, lastY: y, moved: false, startTime: Date.now() };
+      }
+      function padMove(x, y) {
+        if (!padState) return;
+        var sens = padSensitivityList[padSensIdx];
+        var dx = Math.round((x - padState.lastX) * sens);
+        var dy = Math.round((y - padState.lastY) * sens);
+        if (Math.abs(x - padState.startX) > 6 || Math.abs(y - padState.startY) > 6) {
+          padState.moved = true;
+        }
+        padState.lastX = x;
+        padState.lastY = y;
+        var now = Date.now();
+        if ((dx !== 0 || dy !== 0) && (now - padMoveLastSent) >= 16) {
+          padMoveLastSent = now;
+          sendControl({ type: "touch", action: "rel_move", dx: dx, dy: dy });
+        }
+      }
+      function padEnd() {
+        if (!padState) return;
+        if (!padState.moved && (Date.now() - padState.startTime) < 260) {
+          sendControl({ type: "touch", action: "here_click", button: "left" });
+        }
+        padState = null;
+      }
+
+      touchpadSurface.addEventListener("touchstart", function (e) {
+        if (e.touches.length === 1) { e.preventDefault(); padStart(e.touches[0].clientX, e.touches[0].clientY); }
+      }, { passive: false });
+      touchpadSurface.addEventListener("touchmove", function (e) {
+        if (e.touches.length === 1) { e.preventDefault(); padMove(e.touches[0].clientX, e.touches[0].clientY); }
+      }, { passive: false });
+      touchpadSurface.addEventListener("touchend", function (e) { e.preventDefault(); padEnd(); }, { passive: false });
+
+      var padMouseActive = false;
+      touchpadSurface.addEventListener("mousedown", function (e) { padMouseActive = true; padStart(e.clientX, e.clientY); });
+      window.addEventListener("mousemove", function (e) { if (padMouseActive) padMove(e.clientX, e.clientY); });
+      window.addEventListener("mouseup", function () { if (padMouseActive) { padMouseActive = false; padEnd(); } });
+
+      var scrollLastY = null;
+      var scrollLastSent = 0;
+      function handleScrollDelta(y) {
+        if (scrollLastY === null) { scrollLastY = y; return; }
+        var dy = Math.round((scrollLastY - y) * 3.5);
+        scrollLastY = y;
+        var now = Date.now();
+        if (Math.abs(dy) >= 4 && (now - scrollLastSent) >= 24) {
+          scrollLastSent = now;
+          sendControl({ type: "touch", action: "rel_scroll", dy: -dy });
+        }
+      }
+      scrollStrip.addEventListener("touchstart", function (e) {
+        e.preventDefault();
+        if (e.touches.length === 1) scrollLastY = e.touches[0].clientY;
+      }, { passive: false });
+      scrollStrip.addEventListener("touchmove", function (e) {
+        e.preventDefault();
+        if (e.touches.length === 1) handleScrollDelta(e.touches[0].clientY);
+      }, { passive: false });
+      scrollStrip.addEventListener("touchend", function () { scrollLastY = null; });
+
+      mLeftBtn.addEventListener("click", function () {
+        sendControl({ type: "touch", action: "here_click", button: "left" });
+      });
+      mMidBtn.addEventListener("click", function () {
+        sendControl({ type: "touch", action: "here_click", button: "middle" });
+      });
+      mRightBtn.addEventListener("click", function () {
+        sendControl({ type: "touch", action: "here_click", button: "right" });
+      });
+      mDragBtn.addEventListener("click", function () {
+        dragLocked = !dragLocked;
+        mDragBtn.className = "m-btn" + (dragLocked ? " active" : "");
+        mDragBtn.textContent = dragLocked ? "Dragging..." : "Drag Lock";
+        sendControl({ type: "touch", action: "here_click", button: dragLocked ? "down" : "up" });
+      });
+
+      // On-Screen Full Keyboard Builder (ES5 safe)
+      var kbRows = [
+        ["Escape", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Backspace"],
+        ["Tab", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "Delete"],
+        ["CapsLock", "a", "s", "d", "f", "g", "h", "j", "k", "l", "Enter"],
+        ["mod:shift", "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", "ArrowUp"],
+        ["mod:ctrl", "mod:win", "mod:alt", "Space", "ArrowLeft", "ArrowDown", "ArrowRight"]
+      ];
+      var keyLabels = {
+        Escape: "Esc", Backspace: "⌫", Tab: "Tab", Delete: "Del", CapsLock: "Caps",
+        Enter: "Enter", Space: "Space", ArrowLeft: "◀", ArrowUp: "▲", ArrowDown: "▼", ArrowRight: "▶",
+        "mod:ctrl": "Ctrl", "mod:alt": "Alt", "mod:shift": "Shift", "mod:win": "Win"
+      };
+
+      function getArmedModifierList() {
+        var list = [];
+        for (var k in armedModifiers) {
+          if (armedModifiers.hasOwnProperty(k) && armedModifiers[k]) {
+            list.push(k);
+          }
+        }
+        return list;
+      }
+
+      function clearArmedModifiers() {
+        for (var k in armedModifiers) {
+          if (armedModifiers.hasOwnProperty(k)) armedModifiers[k] = false;
+        }
+        var armedEls = qwertyGrid.querySelectorAll(".kb-key.armed");
+        for (var i = 0; i < armedEls.length; i++) {
+          armedEls[i].classList.remove("armed");
+        }
+      }
+
+      function buildKeyboard() {
+        // F1-F12 row
+        var fHtml = "";
+        for (var f = 1; f <= 12; f++) {
+          fHtml += '<button class="kb-key" data-vkey="F' + f + '" type="button">F' + f + '</button>';
+        }
+        fnRow.innerHTML = fHtml;
+
+        var gHtml = "";
+        for (var r = 0; r < kbRows.length; r++) {
+          gHtml += '<div class="kb-row">';
+          for (var c = 0; c < kbRows[r].length; c++) {
+            var token = kbRows[r][c];
+            var lbl = keyLabels[token] || token.toUpperCase();
+            var cls = "kb-key";
+            if (token === "Space") cls += " space";
+            else if (token.length > 2) cls += " wide";
+            gHtml += '<button class="' + cls + '" data-vkey="' + token + '" type="button">' + lbl + '</button>';
+          }
+          gHtml += '</div>';
+        }
+        qwertyGrid.innerHTML = gHtml;
+
+        var allKeys = keyboardWidget.querySelectorAll("[data-vkey]");
+        for (var i = 0; i < allKeys.length; i++) {
+          (function (btn) {
+            btn.addEventListener("click", function () {
+              var k = btn.getAttribute("data-vkey");
+              if (k.indexOf("mod:") === 0) {
+                var m = k.slice(4);
+                armedModifiers[m] = !armedModifiers[m];
+                btn.classList.toggle("armed", armedModifiers[m]);
+                return;
+              }
+              var mods = getArmedModifierList();
+              sendControl({ type: "touch", action: "key", key: k, modifiers: mods });
+              if (mods.length > 0) clearArmedModifiers();
+            });
+          })(allKeys[i]);
+        }
+      }
+      buildKeyboard();
+
+      fnToggleBtn.addEventListener("click", function () {
+        var open = fnRow.style.display === "none";
+        fnRow.style.display = open ? "flex" : "none";
+        fnToggleBtn.className = "tb-btn" + (open ? " active" : "");
+      });
+
+      physKbBtn.addEventListener("click", function () {
+        capturePhysicalKeys = !capturePhysicalKeys;
+        updatePhysKbButton();
       });
 
       sendTextBtn.addEventListener("click", function () {
@@ -541,22 +1197,22 @@
         }
       });
 
-      var keyButtons = keyBar.querySelectorAll("[data-key], [data-shortcut]");
-      for (var i = 0; i < keyButtons.length; i++) {
-        (function (btn) {
-          btn.addEventListener("click", function () {
-            var k = btn.getAttribute("data-key");
-            var sc = btn.getAttribute("data-shortcut");
-            if (k) {
-              sendControl({ type: "touch", action: "key", key: k });
-            } else if (sc) {
-              sendControl({ type: "touch", action: "shortcut", combo: sc });
-            }
-          });
-        })(keyButtons[i]);
-      }
+      // Physical Keyboard Capture (for Laptops & Bluetooth Keyboards)
+      window.addEventListener("keydown", function (e) {
+        if (!capturePhysicalKeys) return;
+        if (document.activeElement === textInput) return;
+        if (e.key === "F11" || e.key === "F12") return;
+        e.preventDefault();
+        var mods = [];
+        if (e.ctrlKey) mods.push("ctrl");
+        if (e.altKey) mods.push("alt");
+        if (e.shiftKey && e.key.length > 1) mods.push("shift");
+        if (e.metaKey) mods.push("win");
+        if (e.key === "Control" || e.key === "Alt" || e.key === "Shift" || e.key === "Meta") return;
+        sendControl({ type: "touch", action: "key", key: e.key, modifiers: mods });
+      });
 
-      // Touch & mouse input mapping
+      // Stage Coordinate Mapping + Touch / Desktop Mouse Input
       function getNormalizedCoords(clientX, clientY) {
         var el = streamMode === "mjpeg" ? mjpegImg : canvas;
         var bounds = el.getBoundingClientRect();
@@ -616,7 +1272,7 @@
           timer: null
         };
 
-        if (mode === "touch") {
+        if (mode === "touch" || mode === "mouse") {
           activeGesture.timer = setTimeout(function () {
             if (activeGesture && !activeGesture.dragging) {
               activeGesture.longPressed = true;
@@ -639,14 +1295,14 @@
           var stepY = Math.round((clientY - activeGesture.lastY) * 2.2);
           activeGesture.lastX = clientX;
           activeGesture.lastY = clientY;
-          if (Math.abs(stepY) >= 2 && (now - lastMoveSent) >= 25) {
+          if (Math.abs(stepY) >= 2 && (now - lastMoveSent) >= 24) {
             lastMoveSent = now;
             sendControl({ type: "touch", action: "scroll", x: coords.x, y: coords.y, dy: stepY });
           }
           return;
         }
 
-        if (activeGesture.mode === "touch") {
+        if (activeGesture.mode === "touch" || activeGesture.mode === "mouse") {
           if (!activeGesture.dragging && dist > 10 && !activeGesture.longPressed) {
             activeGesture.dragging = true;
             if (activeGesture.timer) {
@@ -656,7 +1312,7 @@
             var startCoords = getNormalizedCoords(activeGesture.startX, activeGesture.startY);
             sendControl({ type: "touch", action: "down", x: startCoords.x, y: startCoords.y });
           }
-          if (activeGesture.dragging && (now - lastMoveSent) >= 25) {
+          if (activeGesture.dragging && (now - lastMoveSent) >= 20) {
             lastMoveSent = now;
             sendControl({ type: "touch", action: "move", x: coords.x, y: coords.y });
           }
@@ -665,12 +1321,10 @@
 
       function onTouchEnd(clientX, clientY) {
         if (!activeGesture) return;
-        if (activeGesture.timer) {
-          clearTimeout(activeGesture.timer);
-        }
+        if (activeGesture.timer) clearTimeout(activeGesture.timer);
         var coords = getNormalizedCoords(clientX, clientY);
 
-        if (activeGesture.mode === "touch") {
+        if (activeGesture.mode === "touch" || activeGesture.mode === "mouse") {
           if (activeGesture.dragging) {
             sendControl({ type: "touch", action: "up", x: coords.x, y: coords.y });
           } else if (!activeGesture.longPressed) {
@@ -710,22 +1364,71 @@
         }
       }, { passive: false });
 
-      // Mouse fallback for testing on a desktop browser
-      var mouseDown = false;
+      // Desktop / Laptop Mouse Support (Hover, Left/Middle/Right Click, Wheel)
+      var hoverLastSent = 0;
+      stage.addEventListener("contextmenu", function (e) {
+        if (inputModes[inputModeIdx] === "mouse") {
+          e.preventDefault();
+        }
+      });
+
       stage.addEventListener("mousedown", function (e) {
-        if (e.button !== 0) return;
-        mouseDown = true;
-        onTouchStart(e.clientX, e.clientY);
+        var mode = inputModes[inputModeIdx];
+        if (mode === "view") return;
+        var coords = getNormalizedCoords(e.clientX, e.clientY);
+        if (mode === "mouse") {
+          e.preventDefault();
+          if (e.button === 0) sendControl({ type: "touch", action: "down", x: coords.x, y: coords.y });
+          else if (e.button === 1) sendControl({ type: "touch", action: "middledown", x: coords.x, y: coords.y });
+          else if (e.button === 2) sendControl({ type: "touch", action: "rightdown", x: coords.x, y: coords.y });
+          return;
+        }
+        if (e.button === 0) {
+          activeGesture = {
+            startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
+            startTime: Date.now(), dragging: false, longPressed: false, mode: mode, timer: null
+          };
+        }
       });
+
       window.addEventListener("mousemove", function (e) {
-        if (mouseDown) onTouchMove(e.clientX, e.clientY);
+        var mode = inputModes[inputModeIdx];
+        if (mode === "mouse") {
+          var now = Date.now();
+          if ((now - hoverLastSent) >= 22) {
+            hoverLastSent = now;
+            var coords = getNormalizedCoords(e.clientX, e.clientY);
+            sendControl({ type: "touch", action: "move", x: coords.x, y: coords.y });
+          }
+          return;
+        }
+        if (activeGesture) {
+          onTouchMove(e.clientX, e.clientY);
+        }
       });
+
       window.addEventListener("mouseup", function (e) {
-        if (mouseDown) {
-          mouseDown = false;
+        var mode = inputModes[inputModeIdx];
+        if (mode === "mouse") {
+          var coords = getNormalizedCoords(e.clientX, e.clientY);
+          if (e.button === 0) sendControl({ type: "touch", action: "up", x: coords.x, y: coords.y });
+          else if (e.button === 1) sendControl({ type: "touch", action: "middleup", x: coords.x, y: coords.y });
+          else if (e.button === 2) sendControl({ type: "touch", action: "rightup", x: coords.x, y: coords.y });
+          return;
+        }
+        if (activeGesture) {
           onTouchEnd(e.clientX, e.clientY);
         }
       });
+
+      stage.addEventListener("wheel", function (e) {
+        var mode = inputModes[inputModeIdx];
+        if (mode === "view") return;
+        e.preventDefault();
+        var coords = getNormalizedCoords(e.clientX, e.clientY);
+        var dy = e.deltaY > 0 ? -120 : 120;
+        sendControl({ type: "touch", action: "scroll", x: coords.x, y: coords.y, dy: dy });
+      }, { passive: false });
 
       connectWebSocket();
     })();

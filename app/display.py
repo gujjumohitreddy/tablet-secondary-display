@@ -275,6 +275,66 @@ def detect_virtual_display_driver() -> dict[str, Any]:
     return {"installed": False, "driver_name": None, "status": None}
 
 
+def get_system_telemetry() -> dict[str, Any]:
+    """Return lightweight Windows host battery and RAM telemetry via ctypes."""
+    info: dict[str, Any] = {
+        "battery_percent": None,
+        "ac_plugged": None,
+        "ram_percent": None,
+        "ram_used_gb": None,
+        "ram_total_gb": None,
+    }
+    if os.name != "nt":
+        return info
+
+    try:
+        class SYSTEM_POWER_STATUS(ctypes.Structure):
+            _fields_ = [
+                ("ACLineStatus", ctypes.c_ubyte),
+                ("BatteryFlag", ctypes.c_ubyte),
+                ("BatteryLifePercent", ctypes.c_ubyte),
+                ("SystemStatusFlag", ctypes.c_ubyte),
+                ("BatteryLifeTime", ctypes.c_ulong),
+                ("BatteryFullLifeTime", ctypes.c_ulong),
+            ]
+
+        sps = SYSTEM_POWER_STATUS()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(sps)):
+            if sps.BatteryLifePercent <= 100:
+                info["battery_percent"] = int(sps.BatteryLifePercent)
+            if sps.ACLineStatus in (0, 1):
+                info["ac_plugged"] = sps.ACLineStatus == 1
+    except Exception:
+        pass
+
+    try:
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        mem = MEMORYSTATUSEX()
+        mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            total_gb = mem.ullTotalPhys / (1024**3)
+            used_gb = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024**3)
+            info["ram_percent"] = int(mem.dwMemoryLoad)
+            info["ram_total_gb"] = round(total_gb, 1)
+            info["ram_used_gb"] = round(used_gb, 1)
+    except Exception:
+        pass
+
+    return info
+
+
 def get_cursor_position() -> tuple[int, int] | None:
     """Return current Windows cursor (x, y) in physical virtual-screen coordinates."""
     if os.name != "nt":

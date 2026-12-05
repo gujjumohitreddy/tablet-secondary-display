@@ -19,6 +19,7 @@ from app.config import AppConfig
 from app.display import (
     ScreenCapturer,
     detect_virtual_display_driver,
+    get_system_telemetry,
     list_monitors,
 )
 from app.input_controller import InputController
@@ -29,11 +30,14 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 @dataclass
 class WsClientState:
-    """Tracks per-tablet WebSocket stream flow control."""
+    """Tracks per-device WebSocket stream flow control and metadata."""
 
     client_id: int
     remote: str
     user_agent: str
+    device_type: str = "tablet"
+    device_name: str = ""
+    screen_size: str = ""
     connected_at: float = field(default_factory=time.time)
     last_frame_sent: float = 0.0
     last_ack_at: float = field(default_factory=time.time)
@@ -68,11 +72,15 @@ class TabletDisplayApp:
         app = web.Application()
         app.router.add_get("/", self.handle_dashboard)
         app.router.add_get("/tablet", self.handle_tablet)
+        app.router.add_get("/client", self.handle_tablet)
+        app.router.add_get("/display", self.handle_tablet)
         app.router.add_get("/manifest.json", self.handle_manifest)
         app.router.add_get("/ws/stream", self.handle_ws_stream)
         app.router.add_get("/stream.mjpeg", self.handle_mjpeg_stream)
+        app.router.add_get("/api/preview.jpg", self.handle_api_preview)
         app.router.add_get("/api/status", self.handle_api_status)
         app.router.add_post("/api/config", self.handle_api_config)
+        app.router.add_post("/api/input", self.handle_api_input)
         app.router.add_post("/api/adb/connect", self.handle_api_adb_connect)
         app.router.add_post("/api/display/settings", self.handle_api_display_settings)
         app.router.add_post("/api/vdd/install", self.handle_api_vdd_install)
@@ -208,11 +216,12 @@ class TabletDisplayApp:
         )
         self._ws_clients[ws] = state
 
-        # Send initial hello + current capture dimensions.
+        # Send initial hello + current capture dimensions & monitors.
         rect = self.capturer.last_capture_rect
         if rect is None:
             loop = asyncio.get_running_loop()
             rect = await loop.run_in_executor(self._capture_executor, self.capturer.get_active_capture_rect)
+        monitors = await asyncio.to_thread(list_monitors)
 
         await ws.send_str(
             json.dumps(
@@ -221,6 +230,7 @@ class TabletDisplayApp:
                     "client_id": client_id,
                     "config": self.config.to_dict(),
                     "capture_rect": rect.to_dict() if rect else None,
+                    "monitors": [m.to_dict() for m in monitors],
                 }
             )
         )
@@ -236,6 +246,17 @@ class TabletDisplayApp:
                     if msg_type == "ack":
                         state.in_flight = max(0, state.in_flight - 1)
                         state.last_ack_at = time.time()
+                    elif msg_type == "hello_client":
+                        dtype = str(data.get("device_type", "")).lower()
+                        if dtype in ("mobile", "tablet", "laptop", "desktop"):
+                            state.device_type = dtype
+                        state.device_name = str(data.get("device_name", ""))[:60]
+                        state.screen_size = str(data.get("screen_size", ""))[:32]
+                    elif msg_type == "config" and self.config.allow_client_control:
+                        patch = data.get("config")
+                        if isinstance(patch, dict):
+                            updated = self.config.update_from_dict(patch)
+                            await ws.send_str(json.dumps({"type": "config_updated", "config": updated}))
                     elif msg_type == "touch":
                         if self.config.touch_enabled:
                             active_rect = self.capturer.last_capture_rect
@@ -245,6 +266,7 @@ class TabletDisplayApp:
                                 active_rect,
                             )
                     elif msg_type == "ping":
+                        telemetry = await asyncio.to_thread(get_system_telemetry)
                         await ws.send_str(
                             json.dumps(
                                 {
@@ -253,6 +275,8 @@ class TabletDisplayApp:
                                     "fps": self._actual_fps,
                                     "kbps": self._kbps,
                                     "encode_ms": self.capturer.last_encode_ms,
+                                    "telemetry": telemetry,
+                                    "config": self.config.to_dict(),
                                 }
                             )
                         )
@@ -289,18 +313,47 @@ class TabletDisplayApp:
             self._mjpeg_queues.discard(queue)
         return response
 
+    async def handle_api_preview(self, request: web.Request) -> web.Response:
+        """Serve a single JPEG snapshot for the dashboard mini-preview widget."""
+        loop = asyncio.get_running_loop()
+        jpeg_bytes, _ = await loop.run_in_executor(
+            self._capture_executor,
+            self.capturer.capture_jpeg_frame,
+        )
+        return web.Response(
+            body=jpeg_bytes,
+            content_type="image/jpeg",
+            headers={"Cache-Control": "no-cache, no-store"},
+        )
+
+    async def handle_api_input(self, request: web.Request) -> web.Response:
+        """Allow quick-action widgets on the dashboard to send shortcuts/media keys."""
+        try:
+            payload = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"error": "JSON object expected"}, status=400)
+        active_rect = self.capturer.last_capture_rect
+        await asyncio.to_thread(self.input_controller.handle_event, payload, active_rect)
+        return web.json_response({"ok": True})
+
     async def handle_api_status(self, request: web.Request) -> web.Response:
         monitors = await asyncio.to_thread(list_monitors)
         loop = asyncio.get_running_loop()
         active_rect = await loop.run_in_executor(self._capture_executor, self.capturer.get_active_capture_rect)
         adb_status = await asyncio.to_thread(self.adb_bridge.get_status)
         vdd_status = await asyncio.to_thread(detect_virtual_display_driver)
+        telemetry = await asyncio.to_thread(get_system_telemetry)
         urls = build_connection_urls(self.config.port)
 
         clients = [
             {
                 "client_id": s.client_id,
                 "remote": s.remote,
+                "device_type": s.device_type,
+                "device_name": s.device_name,
+                "screen_size": s.screen_size,
                 "frames_sent": s.frames_sent,
                 "connected_seconds": round(time.time() - s.connected_at, 1),
             }
@@ -316,6 +369,7 @@ class TabletDisplayApp:
                 "vdd_install": self._vdd_install_status,
                 "adb": adb_status,
                 "network": urls,
+                "telemetry": telemetry,
                 "stats": {
                     "connected_ws_clients": len(self._ws_clients),
                     "connected_mjpeg_clients": len(self._mjpeg_queues),
